@@ -1,0 +1,3056 @@
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import {
+  Settings,
+  X,
+  Globe,
+  Palette,
+  Volume2,
+  VolumeX,
+  Check,
+  Send,
+  Trash2,
+  RotateCcw,
+  HelpCircle,
+  Home,
+  BookOpen,
+  Shield,
+} from 'lucide-react';
+import { sound } from './audio';
+import {
+  CELL_SIZE,
+  TETROMINOES,
+  SHAPE_KEYS,
+  TetrominoType,
+  isRotationMatching,
+  getRandomRotation,
+} from './tetrisData';
+import { Language, TRANSLATIONS, LANGUAGE_OPTIONS } from './i18n';
+import { NeonThemeId, NeonTheme, NEON_THEMES, THEME_OPTIONS } from './themes';
+import {
+  getDailyLeaderboard,
+  submitDailyScore,
+  getLocalTodayDateString,
+  fetchGlobalLeaderboard,
+  submitGlobalScore,
+  getLastPlayerTag,
+  GlobalLeaderboardEntry,
+  getCachedGlobalLeaderboard,
+  clearGlobalLeaderboard,
+} from './leaderboard';
+import {
+  DailyMissionsStorage,
+  loadDailyMissions,
+  recordGamePlayed,
+  recordRunRotates,
+  recordRunScore,
+  claimMissionReward,
+  MISSION_DEFINITIONS,
+  MissionId,
+} from './missions';
+import { DailyMissionsModal } from './DailyMissionsModal';
+import { DailyMissionsCard } from './DailyMissionsCard';
+
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  decay: number;
+  color: string;
+  size: number;
+  type?: 'spark' | 'block';
+}
+
+interface FloatingText {
+  text: string;
+  subtext?: string;
+  x: number;
+  y: number;
+  color: string;
+  life: number;
+}
+
+interface Obstacle {
+  x: number;
+  width: number;
+  gapY: number;
+  shape: TetrominoType;
+  targetRotation: number;
+  passed: boolean;
+}
+
+const OBSTACLE_SPACING = 360;
+const WALL_BRICK_SIZE = 22;
+
+function getShapeForScore(score: number, prevShape?: TetrominoType): TetrominoType {
+  if (score === 0) return 'O';
+  if (score === 1) return 'I';
+  if (score === 2) return 'T';
+
+  const choices = SHAPE_KEYS.filter((k) => k !== prevShape);
+  return choices[Math.floor(Math.random() * choices.length)];
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  if (ctx.roundRect) {
+    ctx.roundRect(x, y, w, h, r);
+  } else {
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.arcTo(x + w, y, x + w, y + r, r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+    ctx.lineTo(x + r, y + h);
+    ctx.arcTo(x, y + h, x, y + h - r, r);
+    ctx.lineTo(x, y + r);
+    ctx.arcTo(x, y, x + r, y, r);
+  }
+}
+
+/**
+ * Renders a single 3D-beveled solid Tetris brick using the active neon theme
+ */
+function draw3DTetrisBrick(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  isMatched: boolean,
+  rowIdx: number,
+  colIdx: number,
+  theme: NeonTheme
+) {
+  const bevel = 3;
+  const alt = (rowIdx + colIdx) % 2 === 0;
+
+  const pal = isMatched ? theme.wallMatched : theme.wallDefault;
+  const baseColor = alt ? pal.base : pal.baseAlt;
+  const topHighlight = pal.highlightTop;
+  const leftHighlight = pal.highlightLeft;
+  const bottomShadow = pal.shadowBottom;
+  const rightShadow = pal.shadowRight;
+  const innerFace = pal.innerFace;
+  const innerGlint = pal.innerGlint;
+
+  // 1. Base rectangle
+  ctx.fillStyle = baseColor;
+  ctx.fillRect(x, y, w, h);
+
+  // 2. Top bevel (light source from top)
+  ctx.fillStyle = topHighlight;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + w, y);
+  ctx.lineTo(x + w - bevel, y + bevel);
+  ctx.lineTo(x + bevel, y + bevel);
+  ctx.closePath();
+  ctx.fill();
+
+  // 3. Left bevel (light source from left)
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + bevel, y + bevel);
+  ctx.lineTo(x + bevel, y + h - bevel);
+  ctx.lineTo(x, y + h);
+  ctx.closePath();
+  ctx.fill();
+
+  // 4. Bottom bevel (dark cast shadow)
+  ctx.fillStyle = bottomShadow;
+  ctx.beginPath();
+  ctx.moveTo(x, y + h);
+  ctx.lineTo(x + bevel, y + h - bevel);
+  ctx.lineTo(x + w - bevel, y + h - bevel);
+  ctx.lineTo(x + w, y + h);
+  ctx.closePath();
+  ctx.fill();
+
+  // 5. Right bevel (shadow side)
+  ctx.fillStyle = rightShadow;
+  ctx.beginPath();
+  ctx.moveTo(x + w, y);
+  ctx.lineTo(x + w, y + h);
+  ctx.lineTo(x + w - bevel, y + h - bevel);
+  ctx.lineTo(x + w - bevel, y + bevel);
+  ctx.closePath();
+  ctx.fill();
+
+  // 6. Inset center face with subtle neon glint
+  if (w > bevel * 2 && h > bevel * 2) {
+    ctx.fillStyle = innerFace;
+    ctx.fillRect(x + bevel, y + bevel, w - bevel * 2, h - bevel * 2);
+
+    ctx.fillStyle = innerGlint;
+    ctx.fillRect(x + bevel + 1, y + bevel + 1, Math.max(1, w - bevel * 2 - 2), 2);
+  }
+
+  // 7. Hairline brick mortar divider line
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+  ctx.lineWidth = 0.8;
+  ctx.strokeRect(x, y, w, h);
+}
+
+export function FlappyTetrisCanvas() {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  // Language state
+  const [lang, setLang] = useState<Language>(() => {
+    try {
+      const saved = localStorage.getItem('blocky_flap_lang');
+      if (saved === 'tl' || saved === 'en' || saved === 'es' || saved === 'ja') {
+        return saved as Language;
+      }
+    } catch {
+      // ignore
+    }
+    return 'en';
+  });
+
+  const t = TRANSLATIONS[lang];
+
+  // Neon Theme state (Primary default theme is Toxic Green: Lime & Emerald glow)
+  const [themeId, setThemeId] = useState<NeonThemeId>(() => {
+    try {
+      const explicit = localStorage.getItem('blocky_flap_theme_explicit');
+      if (explicit === 'toxic' || explicit === 'midnight' || explicit === 'cyberpunk') {
+        return explicit as NeonThemeId;
+      }
+      const saved = localStorage.getItem('blocky_flap_theme');
+      // If user previously selected 'midnight' or 'toxic', keep it; default to primary green ('toxic')
+      if (saved === 'midnight' || saved === 'toxic') {
+        return saved as NeonThemeId;
+      }
+    } catch {
+      // ignore
+    }
+    return 'toxic';
+  });
+
+  const currentTheme = NEON_THEMES[themeId];
+  const themeRef = useRef<NeonTheme>(currentTheme);
+  useEffect(() => {
+    themeRef.current = NEON_THEMES[themeId];
+  }, [themeId]);
+
+  const selectTheme = (newThemeId: NeonThemeId) => {
+    setThemeId(newThemeId);
+    themeRef.current = NEON_THEMES[newThemeId];
+    try {
+      localStorage.setItem('blocky_flap_theme', newThemeId);
+      localStorage.setItem('blocky_flap_theme_explicit', newThemeId);
+    } catch {
+      // ignore
+    }
+  };
+
+  const cycleTheme = () => {
+    const ids: NeonThemeId[] = ['toxic', 'midnight', 'cyberpunk'];
+    const next = ids[(ids.indexOf(themeId) + 1) % ids.length];
+    selectTheme(next);
+  };
+
+  // Daily Leaderboard state
+  const [dailyScores, setDailyScores] = useState<number[]>(() => getDailyLeaderboard().scores);
+  const [todayRank, setTodayRank] = useState<number | null>(null);
+  const [todayDateStr, setTodayDateStr] = useState<string>(() => getLocalTodayDateString());
+
+  // Game UI state
+  const [gameState, setGameState] = useState<'START' | 'PLAYING' | 'PAUSED' | 'GAMEOVER'>('START');
+  const [currentScore, setCurrentScore] = useState<number>(0);
+  const [finalScore, setFinalScore] = useState<number>(0);
+  const [highScore, setHighScore] = useState<number>(() => {
+    try {
+      return parseInt(localStorage.getItem('blocky_flap_best') || '0', 10) || 0;
+    } catch {
+      return 0;
+    }
+  });
+  const highScoreRef = useRef<number>(highScore);
+  useEffect(() => {
+    highScoreRef.current = highScore;
+  }, [highScore]);
+
+  const [deathReasonKey, setDeathReasonKey] = useState<
+    'deathWall' | 'deathCeiling' | 'deathGround' | 'deathWrongRotation'
+  >('deathWall');
+  const [isNewHigh, setIsNewHigh] = useState<boolean>(false);
+  const [isSoundOn, setIsSoundOn] = useState<boolean>(sound.enabled);
+  const [activeShape, setActiveShape] = useState<TetrominoType>('O');
+  const [activeRot, setActiveRot] = useState<number>(0);
+  const [isShaking, setIsShaking] = useState<boolean>(false);
+
+  // Combo Multiplier & Floating Instructional Guide states
+  const [currentCombo, setCurrentCombo] = useState<number>(1);
+  const [showControlsGuide, setShowControlsGuide] = useState<boolean>(false);
+  const guideTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Instruction views limit: shown max 2 times across gameplay
+  const [instructionViews, setInstructionViews] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem('blocky_flap_instruction_views');
+      return raw ? parseInt(raw, 10) || 0 : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [isInstructionsExpanded, setIsInstructionsExpanded] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem('blocky_flap_instruction_views');
+      const views = raw ? parseInt(raw, 10) || 0 : 0;
+      return views < 2;
+    } catch {
+      return true;
+    }
+  });
+  const [generalToast, setGeneralToast] = useState<string | null>(null);
+
+  // Fast Fall & Dynamic Difficulty states
+  const [isFastFalling, setIsFastFalling] = useState<boolean>(false);
+  const [currentSpeed, setCurrentSpeed] = useState<number>(1.95);
+
+  // Invincibility Shield power-up states
+  const [isShieldActive, setIsShieldActive] = useState<boolean>(false);
+  const [shieldRemainingPct, setShieldRemainingPct] = useState<number>(1);
+
+  // Cleanup guide timer on unmount
+  useEffect(() => {
+    return () => {
+      if (guideTimerRef.current) clearTimeout(guideTimerRef.current);
+    };
+  }, []);
+
+  // Settings Modal state
+  const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+
+  // Daily Missions state
+  const [missionsState, setMissionsState] = useState<DailyMissionsStorage>(() => loadDailyMissions());
+  const [isMissionsOpen, setIsMissionsOpen] = useState<boolean>(false);
+  const [unlockedToast, setUnlockedToast] = useState<{ icon: string; name: string } | null>(null);
+
+  const showBadgeToast = useCallback((icon: string, name: string) => {
+    setUnlockedToast({ icon, name });
+    sound.playMissionClaim();
+    setTimeout(() => {
+      setUnlockedToast((curr) => (curr?.name === name ? null : curr));
+    }, 3500);
+  }, []);
+
+  const handleClaimMission = useCallback(
+    (id: MissionId) => {
+      setMissionsState((prev) => {
+        const next = claimMissionReward(prev, id);
+        const def = MISSION_DEFINITIONS.find((m) => m.id === id);
+        if (def) {
+          showBadgeToast(def.badge.icon, t[def.badge.nameKey]);
+        }
+        return next;
+      });
+    },
+    [t, showBadgeToast]
+  );
+
+  // Leaderboard Tab state (Local vs Global)
+  const [leaderboardTab, setLeaderboardTab] = useState<'local' | 'global'>('local');
+  const [globalEntries, setGlobalEntries] = useState<GlobalLeaderboardEntry[]>(() => getCachedGlobalLeaderboard());
+  const [isGlobalOffline, setIsGlobalOffline] = useState<boolean>(false);
+  const [isLoadingGlobal, setIsLoadingGlobal] = useState<boolean>(false);
+
+  // Player Tag state for High Score Arcade initials (3 letters)
+  const [playerTag, setPlayerTag] = useState<string>(() => getLastPlayerTag());
+  const [isSubmittedGlobal, setIsSubmittedGlobal] = useState<boolean>(false);
+  const [isSubmittingGlobal, setIsSubmittingGlobal] = useState<boolean>(false);
+  const [submittedRank, setSubmittedRank] = useState<number | null>(null);
+
+  // Load global scores helper
+  const loadGlobalScores = useCallback(async () => {
+    setIsLoadingGlobal(true);
+    try {
+      const res = await fetchGlobalLeaderboard();
+      setGlobalEntries(res.entries);
+      setIsGlobalOffline(res.isOffline);
+    } catch {
+      setIsGlobalOffline(true);
+    } finally {
+      setIsLoadingGlobal(false);
+    }
+  }, []);
+
+  // Sync daily leaderboard and refresh global on state transitions
+  useEffect(() => {
+    const lb = getDailyLeaderboard();
+    setDailyScores(lb.scores);
+    setTodayDateStr(lb.date);
+    loadGlobalScores();
+  }, [gameState, loadGlobalScores]);
+
+  // Submit global score
+  const handleTagSubmit = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (isSubmittedGlobal || isSubmittingGlobal || finalScore <= 0) return;
+    const tag = (playerTag.trim().slice(0, 3).toUpperCase() || 'AAA');
+    setIsSubmittingGlobal(true);
+    try {
+      const res = await submitGlobalScore(tag, finalScore);
+      setGlobalEntries(res.entries);
+      setIsGlobalOffline(res.isOffline);
+      setSubmittedRank(res.rank);
+      setIsSubmittedGlobal(true);
+      setLeaderboardTab('global');
+    } catch {
+      setIsGlobalOffline(true);
+    } finally {
+      setIsSubmittingGlobal(false);
+    }
+  };
+
+  // Clear global leaderboard on server & client
+  const handleClearGlobalLeaderboard = useCallback(async () => {
+    setIsLoadingGlobal(true);
+    try {
+      const cleared = await clearGlobalLeaderboard();
+      setGlobalEntries(cleared);
+      setGeneralToast(t.leaderboardClearedToast);
+      setTimeout(() => setGeneralToast(null), 3000);
+    } catch {
+      // ignore
+    } finally {
+      setIsLoadingGlobal(false);
+    }
+  }, [t.leaderboardClearedToast]);
+
+  // Reset instruction views so guide can be seen for 2 games again
+  const handleResetInstructions = useCallback(() => {
+    try {
+      localStorage.setItem('blocky_flap_instruction_views', '0');
+    } catch {
+      // ignore
+    }
+    setInstructionViews(0);
+    setIsInstructionsExpanded(true);
+    setGeneralToast(t.instructionsResetToast);
+    setTimeout(() => setGeneralToast(null), 3500);
+  }, [t.instructionsResetToast]);
+
+  // Language ref to keep rendering loop in sync without restarting
+  const langRef = useRef<Language>(lang);
+  useEffect(() => {
+    langRef.current = lang;
+  }, [lang]);
+
+  const selectLanguage = (newLang: Language) => {
+    setLang(newLang);
+    try {
+      localStorage.setItem('blocky_flap_lang', newLang);
+    } catch {
+      // ignore
+    }
+  };
+
+  const cycleLanguage = () => {
+    const langs: Language[] = ['en', 'tl', 'es', 'ja'];
+    const idx = langs.indexOf(lang);
+    const nextLang = langs[(idx + 1) % langs.length];
+    selectLanguage(nextLang);
+  };
+
+  // Game internal mutable state ref to avoid closure staleness in requestAnimationFrame
+  const engineRef = useRef({
+    gameState: 'START' as 'START' | 'PLAYING' | 'PAUSED' | 'GAMEOVER',
+    score: 0,
+    frames: 0,
+    speed: 1.9,
+    player: {
+      x: 100,
+      y: 280,
+      vy: 0,
+      gravity: 0.19,
+      jump: -5.5,
+      shape: 'O' as TetrominoType,
+      rotation: 0,
+      angle: 0,
+    },
+    obstacles: [] as Obstacle[],
+    particles: [] as Particle[],
+    floatingTexts: [] as FloatingText[],
+    screenShake: 0,
+    morphGrace: 0,
+    rotatesThisRun: 0,
+    combo: 1,
+    comboFlash: 0,
+    maxComboThisRun: 1,
+    isFastFalling: false,
+    speedTier: 1,
+    bgScrollNear: 0,
+    bgScrollFar: 0,
+    bgScrollDust: 0,
+    whiteFlash: 0,
+    displayedProgress: 0,
+    highScoreFlashTriggered: false,
+    shieldPowerups: [] as Array<{
+      id: number;
+      x: number;
+      y: number;
+      baseY: number;
+      radius: number;
+      collected: boolean;
+    }>,
+    shieldActive: false,
+    shieldTimer: 0,
+    shieldMaxTimer: 750,
+  });
+
+  // Keep sound state in sync
+  const toggleSound = () => {
+    const next = !isSoundOn;
+    sound.setEnabled(next);
+    setIsSoundOn(next);
+  };
+
+  // Helper to spawn a new obstacle with controlled smooth gap positioning
+  const spawnObstacle = useCallback((xPos: number, tierScore: number) => {
+    const eng = engineRef.current;
+    const lastObs = eng.obstacles[eng.obstacles.length - 1];
+    const prevGapY = lastObs ? lastObs.gapY : 280;
+
+    let gapY: number;
+    if (tierScore < 3) {
+      const shift = (Math.random() - 0.5) * 80;
+      gapY = Math.floor(Math.max(230, Math.min(390, prevGapY + shift)));
+    } else {
+      const shift = (Math.random() - 0.5) * 140;
+      gapY = Math.floor(Math.max(170, Math.min(470, prevGapY + shift)));
+    }
+
+    const wallShape: TetrominoType = getShapeForScore(tierScore, lastObs ? lastObs.shape : undefined);
+    const targetRot = getRandomRotation(wallShape);
+
+    // Random chance (~28%) to spawn a floating Invincibility Shield power-up between obstacles
+    // Spawns only if player does not currently hold a shield and no active shield is floating ahead
+    if (
+      !eng.shieldActive &&
+      eng.shieldPowerups.length === 0 &&
+      tierScore >= 1 &&
+      Math.random() < 0.28
+    ) {
+      const shieldX = xPos - OBSTACLE_SPACING * 0.45;
+      const shieldY = Math.floor(180 + Math.random() * 280);
+      eng.shieldPowerups.push({
+        id: Date.now() + Math.random(),
+        x: shieldX,
+        y: shieldY,
+        baseY: shieldY,
+        radius: 16,
+        collected: false,
+      });
+    }
+
+    eng.obstacles.push({
+      x: xPos,
+      width: 66,
+      gapY,
+      shape: wallShape,
+      targetRotation: targetRot,
+      passed: false,
+    });
+  }, []);
+
+  // Jump action
+  const handleJump = useCallback(() => {
+    const eng = engineRef.current;
+    if (eng.gameState !== 'PLAYING') return;
+
+    eng.player.vy = eng.player.jump;
+    sound.playFlap();
+
+    const activeTheme = themeRef.current;
+    for (let i = 0; i < 6; i++) {
+      eng.particles.push({
+        x: eng.player.x - 10 + (Math.random() - 0.5) * 12,
+        y: eng.player.y + 12,
+        vx: (Math.random() - 0.5) * 1.5,
+        vy: 1.5 + Math.random() * 2,
+        life: 0.6,
+        decay: 0.04,
+        color: activeTheme.sparkPalette[Math.floor(Math.random() * activeTheme.sparkPalette.length)],
+        size: 3 + Math.random() * 2,
+        type: 'spark',
+      });
+    }
+  }, []);
+
+  // Rotate action
+  const handleRotate = useCallback(() => {
+    const eng = engineRef.current;
+    if (eng.gameState !== 'PLAYING') return;
+
+    eng.player.rotation = (eng.player.rotation + 1) % 4;
+    setActiveRot(eng.player.rotation);
+    sound.playRotate();
+
+    // Track single run rotations for daily mission (10 rotations)
+    eng.rotatesThisRun = (eng.rotatesThisRun || 0) + 1;
+    const rCount = eng.rotatesThisRun;
+    setMissionsState((prev) => {
+      const res = recordRunRotates(prev, rCount);
+      return res.next;
+    });
+
+    const activeTheme = themeRef.current;
+    const piece = TETROMINOES[eng.player.shape];
+    for (let i = 0; i < 14; i++) {
+      const rad = (i / 14) * Math.PI * 2;
+      const spd = 2.2 + Math.random() * 1.5;
+      eng.particles.push({
+        x: eng.player.x,
+        y: eng.player.y,
+        vx: Math.cos(rad) * spd,
+        vy: Math.sin(rad) * spd,
+        life: 0.8,
+        decay: 0.045,
+        color: i % 2 === 0 ? piece.color : activeTheme.primaryGlow,
+        size: 2.5 + Math.random() * 2.5,
+        type: 'spark',
+      });
+    }
+  }, []);
+
+  // Fast Fall / Soft Drop mechanics
+  const handleFastFallStart = useCallback(() => {
+    const eng = engineRef.current;
+    if (eng.gameState !== 'PLAYING') return;
+    if (!eng.isFastFalling) {
+      eng.isFastFalling = true;
+      setIsFastFalling(true);
+      sound.playFastFall();
+    }
+  }, []);
+
+  const handleFastFallEnd = useCallback(() => {
+    const eng = engineRef.current;
+    eng.isFastFalling = false;
+    setIsFastFalling(false);
+  }, []);
+
+  // Pause / Resume handler
+  const handleTogglePause = useCallback(() => {
+    const eng = engineRef.current;
+    if (eng.gameState === 'PLAYING') {
+      eng.gameState = 'PAUSED';
+      setGameState('PAUSED');
+      sound.playPause();
+    } else if (eng.gameState === 'PAUSED') {
+      eng.gameState = 'PLAYING';
+      setGameState('PLAYING');
+      sound.playResume();
+    }
+  }, []);
+
+  // Return to Home / Main Menu from Pause screen or Game Over screen
+  const handleGoHome = useCallback(() => {
+    const eng = engineRef.current;
+    eng.gameState = 'START';
+    eng.isFastFalling = false;
+    eng.shieldActive = false;
+    eng.shieldTimer = 0;
+    eng.shieldPowerups = [];
+    setIsFastFalling(false);
+    setIsShieldActive(false);
+    setShieldRemainingPct(1);
+    setGameState('START');
+  }, []);
+
+  // Trigger Game Over with Screen Shake, Sound, and Daily Leaderboard recording
+  const triggerGameOver = useCallback(
+    (reasonKey: 'deathWall' | 'deathCeiling' | 'deathGround' | 'deathWrongRotation') => {
+      const eng = engineRef.current;
+      eng.gameState = 'GAMEOVER';
+      sound.playGameOver();
+
+      eng.screenShake = 24;
+      setIsShaking(true);
+      setTimeout(() => setIsShaking(false), 500);
+
+      const s = eng.score;
+      setFinalScore(s);
+      setDeathReasonKey(reasonKey);
+
+      // Submit to Local Daily Leaderboard
+      const dailyRes = submitDailyScore(s);
+      setDailyScores(dailyRes.scores);
+      setTodayRank(dailyRes.rank);
+
+      // Track game played for daily mission (Play 3 games today) and score
+      setMissionsState((prev) => {
+        const resPlayed = recordGamePlayed(prev);
+        const resScore = recordRunScore(resPlayed.next, s);
+        return resScore.next;
+      });
+
+      // Check All-Time Record
+      setHighScore((prev) => {
+        if (s > prev) {
+          setIsNewHigh(true);
+          try {
+            localStorage.setItem('blocky_flap_best', s.toString());
+          } catch {
+            // ignore
+          }
+          return s;
+        }
+        setIsNewHigh(false);
+        return prev;
+      });
+
+      const activeTheme = themeRef.current;
+      const piece = TETROMINOES[eng.player.shape];
+      for (let i = 0; i < 35; i++) {
+        const rad = Math.random() * Math.PI * 2;
+        const spd = 2 + Math.random() * 6;
+        eng.particles.push({
+          x: eng.player.x,
+          y: eng.player.y,
+          vx: Math.cos(rad) * spd,
+          vy: Math.sin(rad) * spd,
+          life: 1,
+          decay: 0.02 + Math.random() * 0.03,
+          color: Math.random() > 0.4 ? piece.color : activeTheme.sparkPalette[Math.floor(Math.random() * activeTheme.sparkPalette.length)],
+          size: 4 + Math.random() * 6,
+          type: 'block',
+        });
+      }
+
+      // Reset Combo Multiplier to 1x and clear guide timer
+      eng.combo = 1;
+      eng.comboFlash = 0;
+      eng.isFastFalling = false;
+      setIsFastFalling(false);
+      setCurrentCombo(1);
+      if (guideTimerRef.current) {
+        clearTimeout(guideTimerRef.current);
+        guideTimerRef.current = null;
+      }
+      setShowControlsGuide(false);
+
+      // Reset Global submission state and refresh global scores
+      setIsSubmittedGlobal(false);
+      setSubmittedRank(null);
+      loadGlobalScores();
+
+      setTimeout(() => {
+        setGameState('GAMEOVER');
+      }, 400);
+    },
+    [loadGlobalScores]
+  );
+
+  // Start / Restart game
+  const startGame = useCallback(() => {
+    const eng = engineRef.current;
+    eng.score = 0;
+    eng.frames = 0;
+    eng.speed = 1.95;
+    eng.speedTier = 1;
+    eng.isFastFalling = false;
+    eng.player.x = 100;
+    eng.player.y = 280;
+    eng.player.vy = 0;
+    eng.player.gravity = 0.19;
+    eng.player.jump = -5.5;
+
+    const startShape: TetrominoType = 'O';
+    eng.player.shape = startShape;
+    eng.player.rotation = 0;
+    eng.player.angle = 0;
+    eng.obstacles = [];
+    eng.particles = [];
+    eng.floatingTexts = [];
+    eng.screenShake = 0;
+    eng.morphGrace = 0;
+    eng.rotatesThisRun = 0;
+    eng.combo = 1;
+    eng.comboFlash = 0;
+    eng.maxComboThisRun = 1;
+    eng.whiteFlash = 0;
+    eng.displayedProgress = 0;
+    eng.highScoreFlashTriggered = false;
+    eng.shieldPowerups = [];
+    eng.shieldActive = false;
+    eng.shieldTimer = 0;
+    eng.gameState = 'PLAYING';
+
+    setCurrentScore(0);
+    setCurrentCombo(1);
+    setCurrentSpeed(1.95);
+    setIsFastFalling(false);
+    setIsShieldActive(false);
+    setShieldRemainingPct(1);
+    setActiveShape(startShape);
+    setActiveRot(0);
+    setIsNewHigh(false);
+    setIsShaking(false);
+    setTodayRank(null);
+    setIsSubmittedGlobal(false);
+    setSubmittedRank(null);
+    setIsSettingsOpen(false);
+    setIsMissionsOpen(false);
+    setGameState('PLAYING');
+
+    // Show in-game instructional guide ONLY twice across runs
+    let currentViews = 0;
+    try {
+      const raw = localStorage.getItem('blocky_flap_instruction_views');
+      currentViews = raw ? parseInt(raw, 10) || 0 : 0;
+    } catch {
+      currentViews = 0;
+    }
+
+    if (currentViews < 2) {
+      setShowControlsGuide(true);
+      const nextViews = currentViews + 1;
+      try {
+        localStorage.setItem('blocky_flap_instruction_views', nextViews.toString());
+      } catch {
+        // ignore
+      }
+      setInstructionViews(nextViews);
+      if (guideTimerRef.current) clearTimeout(guideTimerRef.current);
+      guideTimerRef.current = setTimeout(() => {
+        setShowControlsGuide(false);
+      }, 4000);
+    } else {
+      setShowControlsGuide(false);
+    }
+
+    spawnObstacle(400 + 100, 0);
+    spawnObstacle(400 + 100 + OBSTACLE_SPACING, 1);
+  }, [spawnObstacle]);
+
+  // Main game loop in canvas
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let animId: number;
+    const WIDTH = 400;
+    const HEIGHT = 640;
+
+    const render = () => {
+      const eng = engineRef.current;
+      const currentT = TRANSLATIONS[langRef.current];
+      const activeTheme = themeRef.current;
+
+      // PHYSICS & GAME LOGIC UPDATE
+      // Parallax background scrolling (moving right-to-left, scaling with game speed)
+      if (eng.gameState === 'PLAYING') {
+        eng.bgScrollNear += eng.speed * 0.7;  // Foreground neon grid (40px)
+        eng.bgScrollFar += eng.speed * 0.25;  // Distant horizon grid (80px)
+        eng.bgScrollDust += eng.speed * 0.15; // Slow cyber dust starfield
+      } else {
+        // Subtle ambient drift in Start / Paused / GameOver screens
+        eng.bgScrollNear += 0.35;
+        eng.bgScrollFar += 0.12;
+        eng.bgScrollDust += 0.08;
+      }
+
+      if (eng.gameState === 'PLAYING') {
+        eng.frames++;
+
+        if (eng.screenShake > 0) eng.screenShake *= 0.93;
+        if (eng.screenShake < 0.25) eng.screenShake = 0;
+
+        if (eng.morphGrace > 0) eng.morphGrace--;
+
+        // Decay combo multiplier visual pulse
+        if (eng.comboFlash > 0) {
+          eng.comboFlash = Math.max(0, eng.comboFlash - 0.035);
+        }
+
+        // Decay subtle milestone white flash effect
+        if (eng.whiteFlash > 0) {
+          eng.whiteFlash = Math.max(0, eng.whiteFlash - 0.035);
+        }
+
+        // Smoothly interpolate difficulty & speed scaling progress bar
+        const scoreProgress = Math.min(1.0, eng.score / 25);
+        const speedProgress = Math.min(1.0, Math.max(0, (eng.speed - 1.95) / 1.45));
+        const targetProgress = Math.max(scoreProgress, speedProgress);
+        eng.displayedProgress += (targetProgress - eng.displayedProgress) * 0.08;
+
+        // Update particles
+        for (let i = eng.particles.length - 1; i >= 0; i--) {
+          const p = eng.particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          if (p.type === 'spark') {
+            p.vy += 0.06;
+          }
+          p.life -= p.decay;
+          if (p.life <= 0) eng.particles.splice(i, 1);
+        }
+
+        // Update floating texts
+        for (let i = eng.floatingTexts.length - 1; i >= 0; i--) {
+          const ft = eng.floatingTexts[i];
+          ft.y -= 1.1;
+          ft.life -= 0.025;
+          if (ft.life <= 0) eng.floatingTexts.splice(i, 1);
+        }
+
+        // Player physics (with Fast Fall acceleration)
+        const effectiveGravity = eng.isFastFalling ? eng.player.gravity * 2.85 : eng.player.gravity;
+        eng.player.vy += effectiveGravity;
+        const maxTerminalVy = eng.isFastFalling ? 8.4 : 5.2;
+        if (eng.player.vy > maxTerminalVy) eng.player.vy = maxTerminalVy;
+        eng.player.y += eng.player.vy;
+        eng.player.angle = Math.min(Math.PI / 4, Math.max(-Math.PI / 6, eng.player.vy * 0.05));
+
+        // Fast Fall thruster particles
+        if (eng.isFastFalling && eng.frames % 2 === 0) {
+          eng.particles.push({
+            x: eng.player.x + (Math.random() - 0.5) * 16,
+            y: eng.player.y + 10,
+            vx: (Math.random() - 0.5) * 1.5,
+            vy: -(2.8 + Math.random() * 3.2),
+            life: 0.65,
+            decay: 0.045,
+            color: Math.random() > 0.4 ? '#38bdf8' : '#60a5fa',
+            size: 2.5 + Math.random() * 3,
+            type: 'spark',
+          });
+        }
+
+        // Ceiling and Ground bounds
+        if (eng.player.y - 18 <= 12) {
+          triggerGameOver('deathCeiling');
+        } else if (eng.player.y + 18 >= HEIGHT - 20) {
+          triggerGameOver('deathGround');
+        }
+
+        // Spawn obstacles
+        const lastObs = eng.obstacles[eng.obstacles.length - 1];
+        if (!lastObs || lastObs.x <= WIDTH + 40) {
+          const spawnX = lastObs ? lastObs.x + OBSTACLE_SPACING : WIDTH + 100;
+          const projectedScore = eng.score + eng.obstacles.filter((o) => !o.passed).length;
+          spawnObstacle(spawnX, projectedScore);
+        }
+
+        // Update Floating Invincibility Shield Power-ups
+        for (let i = eng.shieldPowerups.length - 1; i >= 0; i--) {
+          const sp = eng.shieldPowerups[i];
+          sp.x -= eng.speed;
+          sp.y = sp.baseY + Math.sin((eng.frames + (sp.id % 50)) * 0.08) * 8;
+
+          // Pickup collision check (radius 28 from player center)
+          const dx = eng.player.x - sp.x;
+          const dy = eng.player.y - sp.y;
+          const dist = Math.hypot(dx, dy);
+
+          if (dist < 28 && !sp.collected) {
+            sp.collected = true;
+            eng.shieldActive = true;
+            eng.shieldTimer = 750; // ~12.5 seconds temporary window or until 1 obstacle collision
+            eng.shieldMaxTimer = 750;
+            setIsShieldActive(true);
+            setShieldRemainingPct(1);
+            sound.playShieldPickup();
+
+            eng.whiteFlash = Math.max(eng.whiteFlash, 0.32);
+            eng.floatingTexts.push({
+              text: `🛡️ ${currentT.shieldPowerupName}!`,
+              subtext: currentT.shieldActiveBadge,
+              x: sp.x - 25,
+              y: sp.y - 20,
+              color: '#38bdf8',
+              life: 1.6,
+            });
+
+            // Sparkle burst upon collecting shield power-up
+            for (let k = 0; k < 28; k++) {
+              const rad = Math.random() * Math.PI * 2;
+              const spd = 2.0 + Math.random() * 4.0;
+              eng.particles.push({
+                x: sp.x,
+                y: sp.y,
+                vx: Math.cos(rad) * spd,
+                vy: Math.sin(rad) * spd,
+                life: 1,
+                decay: 0.025,
+                color: Math.random() > 0.4 ? '#38bdf8' : '#34d399',
+                size: 3 + Math.random() * 3,
+                type: 'spark',
+              });
+            }
+
+            eng.shieldPowerups.splice(i, 1);
+            continue;
+          }
+
+          // Despawn off-screen power-up
+          if (sp.x + sp.radius < -50) {
+            eng.shieldPowerups.splice(i, 1);
+          }
+        }
+
+        // Active Shield timer countdown
+        if (eng.shieldActive) {
+          eng.shieldTimer--;
+          if (eng.shieldTimer <= 0) {
+            eng.shieldActive = false;
+            setIsShieldActive(false);
+            setShieldRemainingPct(0);
+          } else if (eng.frames % 8 === 0) {
+            setShieldRemainingPct(eng.shieldTimer / eng.shieldMaxTimer);
+          }
+        }
+
+        // Obstacles collision & passing
+        for (let i = eng.obstacles.length - 1; i >= 0; i--) {
+          const obs = eng.obstacles[i];
+          obs.x -= eng.speed;
+
+          const inWallX = eng.player.x + 14 >= obs.x && eng.player.x - 14 <= obs.x + obs.width;
+          if (inWallX && eng.gameState === 'PLAYING') {
+            if (eng.morphGrace <= 0 && !obs.passed) {
+              const rotMatch = isRotationMatching(obs.shape, eng.player.rotation, obs.targetRotation);
+              const yDist = Math.abs(eng.player.y - obs.gapY);
+              const isColliding = !rotMatch || yDist > 44;
+
+              if (isColliding) {
+                if (eng.shieldActive) {
+                  // INVINCIBILITY SHIELD ABSORBS OBSTACLE IMPACT SAFELY!
+                  eng.shieldActive = false;
+                  eng.shieldTimer = 0;
+                  setIsShieldActive(false);
+                  setShieldRemainingPct(0);
+                  obs.passed = true;
+                  eng.morphGrace = 45; // Invincibility frames to cleanly clear the obstacle
+
+                  sound.playShieldBreak();
+                  eng.whiteFlash = 0.42;
+                  eng.screenShake = 14;
+
+                  eng.floatingTexts.push({
+                    text: `🛡️ ${currentT.shieldSavedAlert}`,
+                    subtext: currentT.shieldPowerupName,
+                    x: eng.player.x - 20,
+                    y: eng.player.y - 30,
+                    color: '#38bdf8',
+                    life: 1.8,
+                  });
+
+                  // Dramatic crystalline forcefield shatter particle explosion
+                  for (let k = 0; k < 36; k++) {
+                    const rad = Math.random() * Math.PI * 2;
+                    const spd = 2.5 + Math.random() * 5.0;
+                    eng.particles.push({
+                      x: eng.player.x,
+                      y: eng.player.y,
+                      vx: Math.cos(rad) * spd,
+                      vy: Math.sin(rad) * spd,
+                      life: 1.2,
+                      decay: 0.03,
+                      color: Math.random() > 0.5 ? '#e0f2fe' : '#38bdf8',
+                      size: 2.5 + Math.random() * 3.5,
+                      type: 'spark',
+                    });
+                  }
+                } else {
+                  if (!rotMatch) {
+                    triggerGameOver('deathWrongRotation');
+                    break;
+                  }
+                  if (yDist > 44) {
+                    triggerGameOver('deathWall');
+                    break;
+                  }
+                }
+              }
+            }
+          }
+
+          if (eng.player.x > obs.x + obs.width && !obs.passed) {
+            obs.passed = true;
+
+            // Combo Multiplier System:
+            // The multiplier for clearing this gate:
+            const multiplier = Math.max(1, eng.combo || 1);
+            const pointsGained = multiplier;
+            eng.score += pointsGained;
+            setCurrentScore(eng.score);
+
+            // Escalating arcade audio based on combo
+            if (multiplier >= 2) {
+              sound.playCombo(multiplier);
+            } else {
+              sound.playScore();
+            }
+
+            // Build combo streak for upcoming gate
+            eng.combo = multiplier + 1;
+            eng.comboFlash = 1.0;
+            eng.maxComboThisRun = Math.max(eng.maxComboThisRun || 1, eng.combo);
+            setCurrentCombo(eng.combo);
+
+            // Milestone Flash: High-level combo multiplier (3x, 4x, 5x+)
+            if (multiplier >= 3) {
+              const comboFlashPower = Math.min(0.48, 0.35 + (multiplier - 3) * 0.05);
+              eng.whiteFlash = Math.max(eng.whiteFlash, comboFlashPower);
+            }
+
+            // Milestone Flash: New High Score achieved during run
+            const prevRecord = highScoreRef.current;
+            if (!eng.highScoreFlashTriggered) {
+              const isNewRecord = (prevRecord > 0 && eng.score > prevRecord) || (prevRecord === 0 && eng.score >= 5);
+              if (isNewRecord) {
+                eng.highScoreFlashTriggered = true;
+                eng.whiteFlash = Math.max(eng.whiteFlash, 0.48);
+                sound.playMissionClaim();
+                eng.floatingTexts.push({
+                  text: `🏆 ${currentT.newHighScoreBadge || 'NEW RECORD!'}`,
+                  subtext: `${eng.score} PTS!`,
+                  x: eng.player.x - 15,
+                  y: eng.player.y - 35,
+                  color: '#fbbf24',
+                  life: 1.8,
+                });
+              }
+            }
+
+            // Track single run score for daily mission (Reach score of 5)
+            const curScore = eng.score;
+            setMissionsState((prev) => {
+              const res = recordRunScore(prev, curScore);
+              return res.next;
+            });
+
+            // Dynamic Difficulty System: Adaptive speed scaling based on player score
+            const newSpeed = parseFloat(
+              (1.95 + Math.min(1.45, Math.floor(eng.score / 4) * 0.22 + (eng.score % 4) * 0.035)).toFixed(2)
+            );
+            eng.speed = newSpeed;
+            setCurrentSpeed(newSpeed);
+
+            // Speed tier milestone alerts (Tier 1: 0-4, Tier 2: 5-9, Tier 3: 10-14, Tier 4: 15-19, Tier 5: 20+)
+            const newSpeedTier = Math.floor(eng.score / 5) + 1;
+            if (newSpeedTier > (eng.speedTier || 1)) {
+              eng.speedTier = newSpeedTier;
+              sound.playSpeedUp();
+              eng.floatingTexts.push({
+                text: `⚡ ${currentT.speedUpAlert} (LVL ${newSpeedTier})`,
+                subtext: `${newSpeed.toFixed(1)}x ${currentT.speedLevel}`,
+                x: 100,
+                y: 130,
+                color: '#38bdf8',
+                life: 1.6,
+              });
+            }
+
+            eng.morphGrace = 45;
+
+            const upcomingObs = eng.obstacles.find((o) => !o.passed);
+            const nextShape = upcomingObs
+              ? upcomingObs.shape
+              : getShapeForScore(eng.score, eng.player.shape);
+
+            eng.player.shape = nextShape;
+            eng.player.rotation = 0;
+            setActiveShape(nextShape);
+            setActiveRot(0);
+
+            // Dynamic floating text displaying points and combo
+            const mainText = multiplier >= 2
+              ? `+${pointsGained} (${multiplier}x ${currentT.comboText}!)`
+              : currentT.pointScored;
+            const subText = `${currentT.morphedTo}${TETROMINOES[nextShape].name}`;
+
+            eng.floatingTexts.push({
+              text: mainText,
+              subtext: subText,
+              x: eng.player.x + 15,
+              y: eng.player.y - 25,
+              color: multiplier >= 3 ? '#fbbf24' : TETROMINOES[nextShape].color,
+              life: 1.2,
+            });
+
+            const sparkPalette = activeTheme.sparkPalette;
+            const sparkCount = 34 + Math.min(30, (multiplier - 1) * 8);
+            for (let k = 0; k < sparkCount; k++) {
+              const rad = Math.random() * Math.PI * 2;
+              const spd = 2.0 + Math.random() * (4.2 + Math.min(2.5, multiplier * 0.4));
+              eng.particles.push({
+                x: eng.player.x,
+                y: eng.player.y,
+                vx: Math.cos(rad) * spd,
+                vy: Math.sin(rad) * spd - 0.5,
+                life: 1,
+                decay: 0.022 + Math.random() * 0.02,
+                color: sparkPalette[Math.floor(Math.random() * sparkPalette.length)],
+                size: 2.5 + Math.random() * 3.5,
+                type: 'spark',
+              });
+            }
+          }
+
+          if (obs.x + obs.width < -60) {
+            eng.obstacles.splice(i, 1);
+          }
+        }
+      } else if (eng.gameState === 'GAMEOVER') {
+        if (eng.whiteFlash > 0) {
+          eng.whiteFlash = Math.max(0, eng.whiteFlash - 0.04);
+        }
+        if (eng.screenShake > 0) eng.screenShake *= 0.93;
+        if (eng.screenShake < 0.25) eng.screenShake = 0;
+
+        for (let i = eng.particles.length - 1; i >= 0; i--) {
+          const p = eng.particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.life -= p.decay;
+          if (p.life <= 0) eng.particles.splice(i, 1);
+        }
+      }
+
+      // RENDERING CANVAS
+      ctx.save();
+
+      if (eng.screenShake > 0) {
+        const sx = (Math.random() - 0.5) * eng.screenShake;
+        const sy = (Math.random() - 0.5) * eng.screenShake;
+        ctx.translate(sx, sy);
+      }
+
+      ctx.clearRect(0, 0, WIDTH, HEIGHT);
+
+      // 1. DYNAMIC PARALLAX NEON BACKGROUND SYSTEM
+      // Layer A: Distant Floating Cyber Dust / Ambient Starfield (Slowest Parallax)
+      ctx.save();
+      const dustCount = 24;
+      for (let i = 0; i < dustCount; i++) {
+        const baseX = (i * 73 + 19) % WIDTH;
+        const baseY = (i * 139 + 37) % HEIGHT;
+        const dustSpeed = 0.12 + (i % 4) * 0.05;
+        // Moving right to left smoothly
+        const xPos = ((baseX - (eng.bgScrollDust * dustSpeed * 2.2)) % WIDTH + WIDTH) % WIDTH;
+        const yPos = baseY;
+        const size = 1.0 + (i % 3) * 0.6;
+        const alpha = 0.12 + 0.07 * Math.sin((eng.frames + i * 20) * 0.05);
+
+        ctx.fillStyle = activeTheme.primaryGlow;
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(xPos, yPos, size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Layer B: Distant Background Grid (Deep 80px Cells - Parallax Speed 0.25x)
+      ctx.save();
+      ctx.strokeStyle = activeTheme.primaryGlow;
+      ctx.globalAlpha = 0.035; // Very subtle deep atmospheric horizon
+      ctx.lineWidth = 1;
+      const farGridSize = 80;
+      const farOffset = eng.bgScrollFar % farGridSize;
+      for (let x = -farOffset; x <= WIDTH + farGridSize; x += farGridSize) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, HEIGHT);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= HEIGHT; y += farGridSize) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(WIDTH, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Layer C: Primary Parallax Neon Grid (40px Cells - Parallax Speed 0.7x)
+      ctx.save();
+      ctx.strokeStyle = activeTheme.gridStroke;
+      ctx.lineWidth = 1;
+      const nearGridSize = 40;
+      const nearOffset = eng.bgScrollNear % nearGridSize;
+
+      // Vertical gridlines moving right-to-left with game momentum
+      for (let x = -nearOffset; x <= WIDTH + nearGridSize; x += nearGridSize) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, HEIGHT);
+        ctx.stroke();
+      }
+
+      // Horizontal gridlines
+      for (let y = 0; y <= HEIGHT; y += nearGridSize) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(WIDTH, y);
+        ctx.stroke();
+      }
+
+      // Layer D: Subtle Neon Crosshair Intersection Nodes
+      ctx.fillStyle = activeTheme.primaryGlow;
+      ctx.globalAlpha = 0.08;
+      for (let x = -nearOffset; x <= WIDTH + nearGridSize; x += nearGridSize) {
+        for (let y = 0; y <= HEIGHT; y += nearGridSize) {
+          ctx.fillRect(x - 1, y - 1, 2, 2);
+        }
+      }
+      ctx.restore();
+
+      // 2. OBSTACLES: SOLID 3D TETRIS BRICK WALLS
+      eng.obstacles.forEach((obs) => {
+        const isMatched = isRotationMatching(obs.shape, eng.player.rotation, obs.targetRotation);
+        const gapTop = obs.gapY - 62;
+        const gapBottom = obs.gapY + 62;
+        const glowColor = isMatched ? activeTheme.wallMatched.glow : activeTheme.wallWarning.glow;
+        const borderColor = isMatched ? activeTheme.wallMatched.color : activeTheme.wallWarning.color;
+        const laserCapColor = isMatched ? activeTheme.wallMatched.laserCap : activeTheme.wallWarning.laserCap;
+
+        // A. Draw Outer Neon Glow Backing
+        ctx.save();
+        ctx.shadowBlur = 16;
+        ctx.shadowColor = glowColor;
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = 2;
+        // Upper wall boundary
+        ctx.strokeRect(obs.x - 1, 11, obs.width + 2, gapTop - 11);
+        // Lower wall boundary
+        ctx.strokeRect(obs.x - 1, gapBottom, obs.width + 2, HEIGHT - gapBottom - 20);
+        ctx.restore();
+
+        // B. Render Upper Wall of Solid 3D Tetris Bricks
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(obs.x, 12, obs.width, gapTop - 12);
+        ctx.clip();
+
+        const numCols = Math.ceil(obs.width / WALL_BRICK_SIZE); // 3 columns
+        const upperNumRows = Math.ceil((gapTop - 12) / WALL_BRICK_SIZE);
+
+        for (let r = 0; r < upperNumRows; r++) {
+          const by = gapTop - (r + 1) * WALL_BRICK_SIZE;
+          for (let c = 0; c < numCols; c++) {
+            const bx = obs.x + c * WALL_BRICK_SIZE;
+            draw3DTetrisBrick(ctx, bx, by, WALL_BRICK_SIZE, WALL_BRICK_SIZE, isMatched, r, c, activeTheme);
+          }
+        }
+        ctx.restore();
+
+        // C. Render Lower Wall of Solid 3D Tetris Bricks
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(obs.x, gapBottom, obs.width, HEIGHT - gapBottom - 20);
+        ctx.clip();
+
+        const lowerNumRows = Math.ceil((HEIGHT - 20 - gapBottom) / WALL_BRICK_SIZE);
+        for (let r = 0; r < lowerNumRows; r++) {
+          const by = gapBottom + r * WALL_BRICK_SIZE;
+          for (let c = 0; c < numCols; c++) {
+            const bx = obs.x + c * WALL_BRICK_SIZE;
+            draw3DTetrisBrick(ctx, bx, by, WALL_BRICK_SIZE, WALL_BRICK_SIZE, isMatched, r, c, activeTheme);
+          }
+        }
+        ctx.restore();
+
+        // D. Laser Aperture Cap Lips
+        ctx.save();
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = glowColor;
+        ctx.fillStyle = laserCapColor;
+        ctx.fillRect(obs.x, gapTop - 4, obs.width, 4);
+        ctx.fillRect(obs.x, gapBottom, obs.width, 4);
+        ctx.restore();
+
+        // E. Gap Aperture Center Target: Tetromino Cutout Blueprint & Guide Indicator
+        const targetPiece = TETROMINOES[obs.shape];
+        const rotCoords = targetPiece.rotations[obs.targetRotation];
+        const centerX = obs.x + obs.width / 2;
+        const centerY = obs.gapY;
+
+        ctx.save();
+        // Cutout background aura
+        ctx.fillStyle = isMatched ? activeTheme.wallMatched.glow : activeTheme.wallWarning.glow;
+        ctx.globalAlpha = isMatched ? 0.12 : 0.08;
+        ctx.fillRect(obs.x + 2, gapTop, obs.width - 4, gapBottom - gapTop);
+        ctx.globalAlpha = 1.0;
+
+        // Target Tetromino 3D Blueprint Blocks inside cutout
+        rotCoords.forEach((pt) => {
+          const bx = centerX + pt.x * CELL_SIZE - CELL_SIZE / 2;
+          const by = centerY + pt.y * CELL_SIZE - CELL_SIZE / 2;
+
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = glowColor;
+          ctx.strokeStyle = laserCapColor;
+          ctx.lineWidth = 2;
+
+          ctx.fillStyle = isMatched ? activeTheme.wallMatched.color : activeTheme.wallWarning.color;
+          ctx.globalAlpha = isMatched ? 0.28 : 0.22;
+          ctx.fillRect(bx, by, CELL_SIZE, CELL_SIZE);
+          ctx.globalAlpha = 1.0;
+          ctx.strokeRect(bx, by, CELL_SIZE, CELL_SIZE);
+
+          // Center crosshair glint
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(bx + CELL_SIZE / 2 - 1, by + CELL_SIZE / 2 - 1, 2, 2);
+        });
+
+        // F. Target Status Text Banner
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = glowColor;
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = borderColor;
+        if (isMatched) {
+          ctx.fillText(currentT.wallMatched, centerX, Math.max(26, gapTop - 14));
+        } else {
+          ctx.fillText(currentT.wallRotate, centerX, Math.max(26, gapTop - 14));
+        }
+        ctx.restore();
+      });
+
+      // 2.5 Floating Invincibility Shield Power-ups
+      eng.shieldPowerups.forEach((sp) => {
+        ctx.save();
+        ctx.translate(sp.x, sp.y);
+
+        // Outer pulsing energy aura
+        const pulse = 1 + 0.15 * Math.sin(eng.frames * 0.1 + (sp.id % 20));
+        const auraGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, sp.radius * 1.8 * pulse);
+        auraGrad.addColorStop(0, 'rgba(56, 189, 248, 0.45)');
+        auraGrad.addColorStop(0.5, 'rgba(14, 165, 233, 0.18)');
+        auraGrad.addColorStop(1, 'rgba(14, 165, 233, 0)');
+        ctx.fillStyle = auraGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, sp.radius * 1.8 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer rotating energy ring
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.8;
+        ctx.shadowColor = '#0284c7';
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(0, 0, sp.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Rotating dashed orbit
+        ctx.save();
+        ctx.rotate(eng.frames * 0.05);
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = '#a5f3fc';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, sp.radius + 3, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Inner solid core
+        ctx.fillStyle = '#090d16';
+        ctx.beginPath();
+        ctx.arc(0, 0, sp.radius - 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Shield Emblem drawn crisply
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(0, -7);
+        ctx.lineTo(6, -3);
+        ctx.lineTo(5, 4);
+        ctx.lineTo(0, 8);
+        ctx.lineTo(-5, 4);
+        ctx.lineTo(-6, -3);
+        ctx.closePath();
+        ctx.fill();
+
+        // High-light glint on shield
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(0, -6);
+        ctx.lineTo(4, -3);
+        ctx.lineTo(0, 2);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      });
+
+      // 3. Ceiling & Ground styled according to theme
+      ctx.fillStyle = '#0a0d17';
+      ctx.fillRect(0, 0, WIDTH, 12);
+      ctx.strokeStyle = activeTheme.ceilingColor;
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = activeTheme.ceilingColor;
+      ctx.beginPath();
+      ctx.moveTo(0, 12);
+      ctx.lineTo(WIDTH, 12);
+      ctx.stroke();
+
+      const floorY = HEIGHT - 20;
+      ctx.fillStyle = '#0a0d17';
+      ctx.fillRect(0, floorY, WIDTH, 20);
+      ctx.strokeStyle = activeTheme.floorColor;
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = activeTheme.floorColor;
+      ctx.beginPath();
+      ctx.moveTo(0, floorY);
+      ctx.lineTo(WIDTH, floorY);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // 4. Particles (Dots and blocks with glowing halos)
+      eng.particles.forEach((p) => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = p.color;
+
+        if (p.type === 'spark') {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        }
+        ctx.restore();
+      });
+
+      // 5. Player with 3D Bevel and Morph Halo
+      const piece = TETROMINOES[eng.player.shape];
+      const rotCoords = piece.rotations[eng.player.rotation];
+      ctx.save();
+      ctx.translate(eng.player.x, eng.player.y);
+      ctx.rotate(eng.player.angle);
+
+      // Fast Fall diving speed streaks & thruster aura
+      if (eng.isFastFalling) {
+        ctx.save();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.5;
+        ctx.shadowColor = '#0284c7';
+        ctx.shadowBlur = 14;
+        for (let s = -14; s <= 14; s += 7) {
+          ctx.beginPath();
+          ctx.moveTo(s, -10);
+          ctx.lineTo(s, -26 - Math.sin(eng.frames * 0.5 + s) * 7);
+          ctx.globalAlpha = 0.65;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      if (eng.morphGrace > 0) {
+        ctx.beginPath();
+        ctx.arc(0, 0, 28 + Math.sin(eng.frames * 0.3) * 4, 0, Math.PI * 2);
+        ctx.strokeStyle = piece.color;
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = eng.morphGrace / 45;
+        ctx.stroke();
+        ctx.globalAlpha = 1.0;
+      }
+
+      ctx.shadowBlur = 16;
+      ctx.shadowColor = piece.glowColor;
+
+      rotCoords.forEach((pt) => {
+        const bx = pt.x * CELL_SIZE - CELL_SIZE / 2;
+        const by = pt.y * CELL_SIZE - CELL_SIZE / 2;
+
+        ctx.fillStyle = piece.color;
+        ctx.fillRect(bx, by, CELL_SIZE - 2, CELL_SIZE - 2);
+
+        // 3D Bevel highlight on player block
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.5;
+        ctx.fillRect(bx + 2, by + 2, CELL_SIZE - 6, 2.5);
+        ctx.fillRect(bx + 2, by + 2, 2.5, CELL_SIZE - 6);
+
+        // 3D Shadow on player block
+        ctx.fillStyle = '#000000';
+        ctx.globalAlpha = 0.35;
+        ctx.fillRect(bx + 2, by + CELL_SIZE - 4.5, CELL_SIZE - 4, 2.5);
+        ctx.fillRect(bx + CELL_SIZE - 4.5, by + 2, 2.5, CELL_SIZE - 4);
+        ctx.globalAlpha = 1.0;
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(bx, by, CELL_SIZE - 2, CELL_SIZE - 2);
+      });
+
+      ctx.restore();
+
+      // 5.5 Active Invincibility Shield Barrier surrounding player
+      if (eng.shieldActive) {
+        ctx.save();
+        ctx.translate(eng.player.x, eng.player.y);
+
+        const shieldPulse = 1 + 0.08 * Math.sin(eng.frames * 0.15);
+        const shieldRadius = 29 * shieldPulse;
+
+        // Radiant forcefield glow aura
+        const forcefieldGrad = ctx.createRadialGradient(0, 0, 14, 0, 0, shieldRadius + 10);
+        forcefieldGrad.addColorStop(0, 'rgba(56, 189, 248, 0.04)');
+        forcefieldGrad.addColorStop(0.7, 'rgba(56, 189, 248, 0.25)');
+        forcefieldGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = forcefieldGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, shieldRadius + 10, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rotating hexagonal forcefield perimeter
+        ctx.save();
+        ctx.rotate(eng.frames * 0.035);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.2;
+        ctx.shadowColor = '#00f0ff';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        for (let s = 0; s < 6; s++) {
+          const angle = (s * Math.PI) / 3;
+          const hx = Math.cos(angle) * shieldRadius;
+          const hy = Math.sin(angle) * shieldRadius;
+          if (s === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+
+        // 6 Glowing Energy Nodes at hexagon vertices
+        ctx.fillStyle = '#ffffff';
+        for (let s = 0; s < 6; s++) {
+          const angle = (s * Math.PI) / 3;
+          const hx = Math.cos(angle) * shieldRadius;
+          const hy = Math.sin(angle) * shieldRadius;
+          ctx.beginPath();
+          ctx.arc(hx, hy, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Counter-rotating outer dashed orbital barrier ring
+        ctx.save();
+        ctx.rotate(-eng.frames * 0.025);
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = 'rgba(165, 243, 252, 0.7)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, shieldRadius + 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // 6. Floating texts
+      eng.floatingTexts.forEach((ft) => {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, ft.life);
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = ft.color;
+        ctx.fillStyle = ft.color;
+        ctx.font = 'bold 15px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(ft.text, ft.x, ft.y);
+
+        if (ft.subtext) {
+          ctx.font = 'bold 11px sans-serif';
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillText(ft.subtext, ft.x, ft.y + 16);
+        }
+        ctx.restore();
+      });
+
+      // 7. Dynamic Combo Multiplier Canvas Badge (Radiant Neon Glow & Dynamic Scaling)
+      if (eng.gameState === 'PLAYING' && eng.combo >= 2) {
+        ctx.save();
+        const combo = eng.combo;
+        const flash = eng.comboFlash || 0;
+
+        // Dynamic scale & rhythmic neon pulse
+        const baseScale = Math.min(1.4, 1.0 + (combo - 2) * 0.08);
+        const pulse = Math.sin(eng.frames * 0.12) * 0.04;
+        const totalScale = baseScale + pulse + flash * 0.25;
+
+        // Tiered Neon Colors & Glows
+        let glowColor = '#06b6d4'; // 2x: Electric Cyan
+        let badgeBg = 'rgba(8, 47, 73, 0.9)';
+        let textGlow = '#67e8f9';
+        let icon = '⚡';
+
+        if (combo === 3) {
+          glowColor = '#f59e0b'; // 3x: Radiant Amber Gold
+          badgeBg = 'rgba(69, 26, 3, 0.9)';
+          textGlow = '#fde68a';
+          icon = '🔥';
+        } else if (combo === 4) {
+          glowColor = '#f97316'; // 4x: Blazing Orange
+          badgeBg = 'rgba(67, 20, 7, 0.92)';
+          textGlow = '#fed7aa';
+          icon = '💥';
+        } else if (combo >= 5) {
+          glowColor = '#ec4899'; // 5x+: Hyper Pink/Magenta Aura
+          badgeBg = 'rgba(76, 5, 45, 0.94)';
+          textGlow = '#fbcfe8';
+          icon = '🌟';
+        }
+
+        // Growing dynamic neon glow blur based on combo tier and flash
+        const glowBlur = 14 + Math.min(26, (combo - 2) * 5) + flash * 20;
+
+        ctx.translate(WIDTH / 2, 78);
+        ctx.scale(totalScale, totalScale);
+
+        const badgeWidth = 116 + Math.min(40, (combo - 2) * 8);
+        const badgeHeight = 28;
+        const rad = badgeHeight / 2;
+
+        // Radiant Outer Glow Badge
+        ctx.shadowColor = glowColor;
+        ctx.shadowBlur = glowBlur;
+        ctx.strokeStyle = glowColor;
+        ctx.lineWidth = 2 + flash * 1.5;
+
+        ctx.beginPath();
+        drawRoundedRect(ctx, -badgeWidth / 2, -badgeHeight / 2, badgeWidth, badgeHeight, rad);
+        ctx.fillStyle = badgeBg;
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner metallic bevel sheen
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        drawRoundedRect(ctx, -badgeWidth / 2 + 1.5, -badgeHeight / 2 + 1.5, badgeWidth - 3, badgeHeight - 3, rad - 1.5);
+        ctx.stroke();
+
+        // Neon Glow Text: e.g. "🔥 3x COMBO!"
+        ctx.shadowColor = textGlow;
+        ctx.shadowBlur = 10 + flash * 8;
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 12px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${icon} ${combo}x ${currentT.comboText}!`, 0, 0);
+
+        ctx.restore();
+      }
+
+      // 8. Subtle White Flash Effect on Milestones (New High Score / High-Level Combo Multipliers)
+      if (eng.whiteFlash > 0.005) {
+        ctx.save();
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = Math.min(0.48, eng.whiteFlash);
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        ctx.restore();
+      }
+
+      ctx.restore();
+
+      // 9. Subtle Difficulty & Speed Scaling Progress Bar at the top of the canvas
+      {
+        const barHeight = 4.5;
+        const progress = Math.max(0, Math.min(1.0, eng.displayedProgress));
+
+        ctx.save();
+        // Track background
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(0, 0, WIDTH, barHeight);
+
+        // Track lower hairline border
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fillRect(0, barHeight, WIDTH, 0.8);
+
+        // Milestone Tier Dividers (Notches at 20%, 40%, 60%, 80%)
+        const tierTicks = [0.2, 0.4, 0.6, 0.8];
+        tierTicks.forEach((pct) => {
+          const notchX = pct * WIDTH;
+          ctx.fillStyle = progress >= pct ? 'rgba(255, 255, 255, 0.45)' : 'rgba(255, 255, 255, 0.16)';
+          ctx.fillRect(notchX - 0.5, 0, 1, barHeight + 1.2);
+        });
+
+        // Dynamic filled gradient reflecting rising difficulty & speed scaling
+        const fillW = WIDTH * progress;
+        if (fillW > 0) {
+          const grad = ctx.createLinearGradient(0, 0, WIDTH, 0);
+          grad.addColorStop(0, activeTheme.primaryGlow);
+          grad.addColorStop(0.3, '#06b6d4');   // Electric Cyan
+          grad.addColorStop(0.6, '#f59e0b');   // Radiant Amber
+          grad.addColorStop(0.85, '#f97316');  // Blazing Orange
+          grad.addColorStop(1.0, '#ec4899');   // Hyper Neon Rose / Maximum Speed
+
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, fillW, barHeight);
+
+          // Subtle ambient glow underneath the progress bar
+          ctx.fillStyle = grad;
+          ctx.globalAlpha = 0.25;
+          ctx.fillRect(0, barHeight, fillW, 1.5);
+          ctx.globalAlpha = 1.0;
+
+          // Glowing leading edge indicator
+          ctx.shadowColor = progress > 0.75 ? '#ec4899' : progress > 0.4 ? '#f59e0b' : activeTheme.primaryGlow;
+          ctx.shadowBlur = 6;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(Math.max(0, fillW - 2.5), 0, 2.5, barHeight);
+          ctx.shadowBlur = 0;
+        }
+        ctx.restore();
+      }
+
+      animId = requestAnimationFrame(render);
+    };
+
+    animId = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(animId);
+  }, [spawnObstacle, triggerGameOver]);
+
+  // Keyboard controls
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // If typing in player tag input, do not trigger game controls
+      const activeEl = document.activeElement;
+      if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA')) {
+        if (e.code === 'Escape') {
+          (activeEl as HTMLElement).blur();
+        }
+        return;
+      }
+
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        if (isMissionsOpen) {
+          setIsMissionsOpen(false);
+          return;
+        }
+        if (isSettingsOpen) {
+          setIsSettingsOpen(false);
+          return;
+        }
+        if (gameState === 'PLAYING' || gameState === 'PAUSED') {
+          handleTogglePause();
+        }
+        return;
+      }
+
+      if (isSettingsOpen || isMissionsOpen) {
+        return;
+      }
+
+      if (e.code === 'KeyP') {
+        e.preventDefault();
+        if (gameState === 'PLAYING' || gameState === 'PAUSED') {
+          handleTogglePause();
+        }
+      } else if (e.code === 'KeyT') {
+        e.preventDefault();
+        cycleTheme();
+      } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        if (gameState === 'START' || gameState === 'GAMEOVER') {
+          startGame();
+        } else if (gameState === 'PLAYING') {
+          handleJump();
+        } else if (gameState === 'PAUSED') {
+          handleTogglePause();
+        }
+      } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        if (gameState === 'PLAYING') {
+          handleFastFallStart();
+        }
+      } else if (
+        e.code === 'KeyR' ||
+        e.code === 'ShiftLeft' ||
+        e.code === 'ShiftRight' ||
+        e.code === 'Enter' ||
+        e.code === 'KeyZ'
+      ) {
+        e.preventDefault();
+        if (gameState === 'PLAYING') {
+          handleRotate();
+        }
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        handleFastFallEnd();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+    };
+  }, [
+    gameState,
+    isSettingsOpen,
+    isMissionsOpen,
+    handleJump,
+    handleFastFallStart,
+    handleFastFallEnd,
+    handleRotate,
+    handleTogglePause,
+    startGame,
+    cycleTheme,
+  ]);
+
+  return (
+    <div
+      id="blocky-flap-wrapper"
+      className={`relative w-full max-w-[440px] h-[640px] max-h-[96vh] flex flex-col items-center justify-center bg-gradient-to-b ${currentTheme.bgGradientClass} rounded-2xl ${currentTheme.containerShadowClass} border ${currentTheme.containerBorderClass} overflow-hidden select-none transition-all duration-300 ${
+        isShaking ? 'animate-shake' : ''
+      }`}
+    >
+      <canvas
+        id="game-canvas"
+        ref={canvasRef}
+        width={400}
+        height={640}
+        className="w-full h-full block cursor-pointer"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          if (gameState === 'START') startGame();
+          else if (gameState === 'PLAYING') handleJump();
+          else if (gameState === 'PAUSED') handleTogglePause();
+        }}
+      />
+
+      {/* Celebration Toast for Unlocked Badges */}
+      {unlockedToast && (
+        <div
+          id="badge-unlocked-toast"
+          className="absolute top-14 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1.5 rounded-full bg-slate-900/95 border border-amber-400 text-amber-300 font-extrabold text-xs flex items-center gap-2 shadow-[0_0_20px_rgba(250,204,21,0.6)] animate-bounce"
+        >
+          <span className="text-base">{unlockedToast.icon}</span>
+          <span>{t.missionsBadgeUnlocked}</span>
+          <span className="text-white font-mono bg-amber-500/20 px-1.5 py-0.5 rounded">
+            {unlockedToast.name}
+          </span>
+        </div>
+      )}
+
+      {/* Top HUD Bar */}
+      <div
+        id="game-hud-bar"
+        className="absolute top-3 left-0 w-full px-3 flex justify-between items-center z-10 pointer-events-none"
+      >
+        <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+          {/* Score Badge */}
+          <div
+            className="bg-slate-900/85 backdrop-blur border rounded-full px-2.5 py-1 font-extrabold text-xs sm:text-sm flex items-center gap-1 shadow-sm transition-all"
+            style={{
+              borderColor: `${currentTheme.primaryGlow}66`,
+              color: currentTheme.primaryGlow,
+            }}
+          >
+            <span className="text-[10px] text-slate-400">{t.hudScore}:</span>
+            <span>{currentScore}</span>
+            {currentCombo >= 2 && gameState === 'PLAYING' && (
+              <span
+                id="hud-combo-badge"
+                className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-black tracking-wider animate-pulse flex items-center gap-0.5 border"
+                style={{
+                  backgroundColor:
+                    currentCombo >= 4
+                      ? 'rgba(236, 72, 153, 0.25)'
+                      : currentCombo === 3
+                      ? 'rgba(245, 158, 11, 0.25)'
+                      : 'rgba(6, 182, 212, 0.25)',
+                  borderColor:
+                    currentCombo >= 4
+                      ? '#ec4899'
+                      : currentCombo === 3
+                      ? '#f59e0b'
+                      : '#06b6d4',
+                  color:
+                    currentCombo >= 4
+                      ? '#f472b6'
+                      : currentCombo === 3
+                      ? '#fbbf24'
+                      : '#67e8f9',
+                }}
+              >
+                <span>{currentCombo >= 3 ? '🔥' : '⚡'}</span>
+                <span>{currentCombo}x</span>
+              </span>
+            )}
+          </div>
+
+          {/* Current Block Shape & Angle Indicator */}
+          <div className="bg-slate-900/80 backdrop-blur border border-slate-700/60 rounded-full px-2 py-1 text-slate-200 font-semibold text-[11px] flex items-center gap-1">
+            <span
+              className="inline-block w-2.5 h-2.5 rounded-sm"
+              style={{ backgroundColor: TETROMINOES[activeShape].color }}
+            />
+            <span className="hidden xs:inline">{TETROMINOES[activeShape].name}</span>
+            <span className="text-slate-400 text-[10px]">({activeRot * 90}°)</span>
+          </div>
+
+          {/* Dynamic Speed Indicator Badge */}
+          {gameState === 'PLAYING' && (
+            <div
+              id="hud-speed-badge"
+              className="bg-slate-900/80 backdrop-blur border border-sky-500/50 rounded-full px-2 py-0.5 text-sky-300 font-mono font-bold text-[10px] flex items-center gap-1 shadow-[0_0_8px_rgba(56,189,248,0.3)]"
+              title={`${t.speedLevel}: ${currentSpeed.toFixed(1)}x`}
+            >
+              <span className="text-sky-400">⚡</span>
+              <span>{currentSpeed.toFixed(1)}x</span>
+            </div>
+          )}
+
+          {/* Unlocked Aesthetic Daily Badges */}
+          <div className="flex items-center gap-1">
+            {MISSION_DEFINITIONS.map((m) => {
+              const isClaimed = missionsState.missions[m.id]?.claimed;
+              if (!isClaimed) return null;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setIsMissionsOpen(true)}
+                  title={`${t[m.badge.nameKey]} (${t.missionClaimedBadge})`}
+                  className="w-6 h-6 rounded-full flex items-center justify-center text-xs transition hover:scale-110 active:scale-95 shadow-sm"
+                  style={{
+                    backgroundColor: m.badge.bgGlow,
+                    border: `1px solid ${m.badge.glowColor}`,
+                    boxShadow: `0 0 10px ${m.badge.glowColor}99`,
+                  }}
+                >
+                  <span>{m.badge.icon}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto">
+          {/* Best Score */}
+          <div className="bg-slate-900/80 backdrop-blur border border-yellow-400/40 rounded-full px-2 py-1 text-yellow-400 font-bold text-xs flex items-center gap-1 shadow-[0_0_10px_rgba(255,215,0,0.25)]">
+            <span>🏆</span>
+            <span className="hidden xs:inline">{t.hudBest}:</span>
+            <span>{highScore}</span>
+          </div>
+
+          {/* Daily Missions Trigger Button (🎯) */}
+          <button
+            id="hud-missions-btn"
+            type="button"
+            onClick={() => setIsMissionsOpen(true)}
+            title={t.missionsTitle}
+            className="relative w-7 h-7 rounded-full bg-slate-900/80 border border-slate-700 hover:border-amber-400 flex items-center justify-center text-slate-300 hover:text-white transition text-xs shadow-sm hover:scale-105"
+          >
+            <span>🎯</span>
+            {MISSION_DEFINITIONS.filter(
+              (m) => missionsState.missions[m.id]?.completed && !missionsState.missions[m.id]?.claimed
+            ).length > 0 && (
+              <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-rose-500 text-[9px] font-black text-white flex items-center justify-center animate-pulse">
+                {
+                  MISSION_DEFINITIONS.filter(
+                    (m) => missionsState.missions[m.id]?.completed && !missionsState.missions[m.id]?.claimed
+                  ).length
+                }
+              </span>
+            )}
+          </button>
+
+          {/* Sound Toggle */}
+          <button
+            id="sound-toggle-btn"
+            type="button"
+            onClick={toggleSound}
+            title={isSoundOn ? t.soundOn : t.soundOff}
+            className="w-7 h-7 rounded-full bg-slate-900/80 border border-slate-700 flex items-center justify-center text-slate-200 hover:text-white transition text-xs"
+          >
+            {isSoundOn ? '🔊' : '🔇'}
+          </button>
+
+          {/* Settings Button (⚙️) */}
+          <button
+            id="hud-settings-btn"
+            type="button"
+            onClick={() => setIsSettingsOpen(true)}
+            title={t.settingsTitle}
+            className="w-7 h-7 rounded-full bg-slate-900/80 border border-slate-700 hover:border-slate-500 flex items-center justify-center text-slate-300 hover:text-white transition text-xs shadow-sm hover:scale-105"
+            style={{
+              borderColor: `${currentTheme.primaryGlow}55`,
+              color: currentTheme.primaryGlow,
+            }}
+          >
+            <Settings className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Pause Button (||) */}
+          {(gameState === 'PLAYING' || gameState === 'PAUSED') && (
+            <button
+              id="pause-toggle-btn"
+              type="button"
+              onClick={handleTogglePause}
+              title={t.pauseTooltip}
+              className={`w-7 h-7 rounded-full border flex items-center justify-center transition text-xs font-black shadow-sm ${
+                gameState === 'PAUSED'
+                  ? 'bg-yellow-500/20 border-yellow-400 text-yellow-300 shadow-[0_0_12px_rgba(250,204,21,0.5)]'
+                  : 'bg-slate-900/80 border-slate-700 text-slate-200 hover:text-white'
+              }`}
+            >
+              {gameState === 'PAUSED' ? '▶' : '⏸'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Active Invincibility Shield HUD Indicator */}
+      {gameState === 'PLAYING' && isShieldActive && (
+        <div
+          id="hud-shield-active-pill"
+          className="absolute top-12 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-950/85 backdrop-blur-md border border-cyan-400 shadow-[0_0_15px_rgba(56,189,248,0.5)] animate-pulse"
+        >
+          <Shield className="w-3.5 h-3.5 text-cyan-400" />
+          <span className="text-[10px] font-black uppercase tracking-wider text-cyan-200">
+            {t.shieldActiveBadge}
+          </span>
+          <div className="w-10 h-1.5 rounded-full bg-slate-800 overflow-hidden ml-1 border border-cyan-400/40">
+            <div
+              className="h-full bg-gradient-to-r from-cyan-400 to-sky-300 transition-all duration-200"
+              style={{ width: `${Math.max(0, Math.min(100, shieldRemainingPct * 100))}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* General Notification Toast */}
+      {generalToast && (
+        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 bg-slate-900/95 border border-cyan-400 text-cyan-200 font-bold text-xs rounded-xl shadow-[0_0_20px_rgba(6,182,212,0.4)] flex items-center gap-2 backdrop-blur animate-bounce">
+          <span>✨</span>
+          <span>{generalToast}</span>
+        </div>
+      )}
+
+      {/* Floating Instructional Guide with Smooth 5s Auto Fade-out */}
+      {gameState === 'PLAYING' && (
+        <div
+          id="floating-instructions-guide"
+          className={`absolute bottom-28 left-1/2 -translate-x-1/2 z-20 pointer-events-none transition-all duration-1000 transform ${
+            showControlsGuide
+              ? 'opacity-100 translate-y-0 scale-100'
+              : 'opacity-0 translate-y-3 scale-95 pointer-events-none'
+          }`}
+        >
+          <div
+            className="px-4 py-2 rounded-full bg-slate-950/90 backdrop-blur-md border flex items-center gap-2 font-bold text-[11px] sm:text-xs tracking-wide shadow-xl whitespace-nowrap"
+            style={{
+              borderColor: `${currentTheme.primaryGlow}99`,
+              color: '#ffffff',
+              boxShadow: `0 0 20px ${currentTheme.primaryGlow}55`,
+            }}
+          >
+            <span className="text-sm animate-pulse">🕹️</span>
+            <span>{t.floatingControlsGuide}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Touch Buttons for Mobile & Onscreen Play */}
+      {gameState === 'PLAYING' && (
+        <div
+          id="touch-controls-container"
+          className="absolute bottom-5 left-0 w-full px-4 flex justify-between items-center pointer-events-none z-10"
+        >
+          {/* Left Thumb: Jump */}
+          <button
+            id="touch-jump-btn"
+            type="button"
+            className="pointer-events-auto w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 bg-slate-950/85 backdrop-blur active:scale-90 flex flex-col items-center justify-center transition shadow-lg"
+            style={{
+              borderColor: currentTheme.primaryGlow,
+              color: currentTheme.primaryGlow,
+              boxShadow: `0 0 20px ${currentTheme.primaryGlow}55`,
+            }}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              handleJump();
+            }}
+          >
+            <span className="text-xl sm:text-2xl leading-none">▲</span>
+            <span className="text-[9px] sm:text-[10px] font-extrabold tracking-wider mt-0.5">{t.ctrlJump}</span>
+          </button>
+
+          {/* Center Thumb: Fast Fall (Hold to dive quickly) */}
+          <button
+            id="touch-fastfall-btn"
+            type="button"
+            className={`pointer-events-auto w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 bg-slate-950/85 backdrop-blur flex flex-col items-center justify-center transition shadow-lg select-none touch-none ${
+              isFastFalling
+                ? 'scale-95 ring-2 ring-sky-400 bg-sky-950/90 shadow-[0_0_22px_#38bdf8aa]'
+                : 'active:scale-90 shadow-[0_0_12px_rgba(2,132,199,0.35)]'
+            }`}
+            style={{
+              borderColor: isFastFalling ? '#38bdf8' : '#0284c7',
+              color: isFastFalling ? '#38bdf8' : '#7dd3fc',
+            }}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              handleFastFallStart();
+            }}
+            onPointerUp={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              handleFastFallEnd();
+            }}
+            onPointerCancel={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              handleFastFallEnd();
+            }}
+            onPointerLeave={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              handleFastFallEnd();
+            }}
+          >
+            <span className="text-lg sm:text-xl leading-none">▼</span>
+            <span className="text-[8px] sm:text-[9px] font-extrabold tracking-wider mt-0.5">{t.ctrlFastFall}</span>
+          </button>
+
+          {/* Right Thumb: Rotate */}
+          <button
+            id="touch-rotate-btn"
+            type="button"
+            className="pointer-events-auto w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 bg-slate-950/85 backdrop-blur active:scale-90 flex flex-col items-center justify-center transition shadow-lg"
+            style={{
+              borderColor: currentTheme.secondaryGlow,
+              color: currentTheme.secondaryGlow,
+              boxShadow: `0 0 20px ${currentTheme.secondaryGlow}55`,
+            }}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              handleRotate();
+            }}
+          >
+            <span className="text-xl sm:text-2xl leading-none">↻</span>
+            <span className="text-[8px] sm:text-[9px] font-extrabold tracking-wider mt-0.5">{t.ctrlRotate}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Start Screen Overlay (Clean & Minimalist with Settings Modal Trigger) */}
+      {gameState === 'START' && (
+        <div
+          id="start-screen-overlay"
+          className="absolute inset-0 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-5 text-center z-20 overflow-y-auto"
+        >
+          {/* Top Quick Bar */}
+          <div className="w-full max-w-xs flex items-center justify-between mb-2">
+            <button
+              type="button"
+              onClick={toggleSound}
+              className="p-1.5 rounded-full bg-slate-900/80 border border-slate-800 text-slate-300 hover:text-white transition text-xs"
+              title={isSoundOn ? t.soundOn : t.soundOff}
+            >
+              {isSoundOn ? '🔊' : '🔇'}
+            </button>
+
+            {/* ⚙️ Settings Button in Top-Right */}
+            <button
+              id="start-screen-settings-btn"
+              type="button"
+              onClick={() => setIsSettingsOpen(true)}
+              title={t.settingsTitle}
+              className="px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700/80 hover:border-slate-500 text-slate-200 hover:text-white font-bold text-xs flex items-center gap-1.5 transition shadow-sm hover:scale-105 active:scale-95"
+              style={{
+                borderColor: `${currentTheme.primaryGlow}77`,
+                color: currentTheme.primaryGlow,
+                boxShadow: `0 0 10px ${currentTheme.primaryGlow}22`,
+              }}
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span className="text-[11px] font-mono tracking-wider">{t.settingsTitle}</span>
+            </button>
+          </div>
+
+          <div className="relative mb-1">
+            <h1
+              className="text-3xl sm:text-4xl font-black tracking-widest uppercase"
+              style={{
+                color: currentTheme.primaryGlow,
+                filter: `drop-shadow(0 0 16px ${currentTheme.primaryGlow}99)`,
+              }}
+            >
+              {t.gameTitle}
+            </h1>
+          </div>
+          <p className="text-xs font-semibold text-slate-300 tracking-wider mb-2.5">
+            {t.gameSubtitle}
+          </p>
+
+          {/* Quick Instructions Card (Visible by default for first 2 runs; after 2 runs, collapses into clean toggle) */}
+          {instructionViews >= 2 && (
+            <button
+              id="toggle-instructions-btn"
+              type="button"
+              onClick={() => setIsInstructionsExpanded((prev) => !prev)}
+              className="w-full max-w-xs py-1.5 px-3 mb-2 rounded-xl bg-slate-900/85 border border-slate-700/60 hover:border-slate-500 text-slate-300 text-xs font-semibold flex items-center justify-between transition active:scale-95 shadow-md"
+            >
+              <span className="flex items-center gap-1.5 text-cyan-400">
+                <BookOpen className="w-3.5 h-3.5 text-cyan-400" />
+                <span>{t.howToPlayToggle}</span>
+              </span>
+              <span className="text-slate-400 text-[10px] font-mono">
+                {isInstructionsExpanded ? t.howToPlayHide : '▼'}
+              </span>
+            </button>
+          )}
+
+          {(isInstructionsExpanded || instructionViews < 2) && (
+            <div className="w-full max-w-xs bg-slate-900/80 border border-slate-700/60 rounded-xl p-2.5 mb-2.5 text-left text-xs text-slate-300 space-y-1.5 shadow-xl transition-all">
+              <div className="flex items-start gap-2">
+                <span
+                  className="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] shrink-0 border"
+                  style={{
+                    backgroundColor: `${currentTheme.primaryGlow}22`,
+                    color: currentTheme.primaryGlow,
+                    borderColor: `${currentTheme.primaryGlow}55`,
+                  }}
+                >
+                  {t.tapLabel}
+                </span>
+                <span className="text-[11px]">{t.tapDesc}</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <span
+                  className="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] shrink-0 border"
+                  style={{
+                    backgroundColor: `${currentTheme.secondaryGlow}22`,
+                    color: currentTheme.secondaryGlow,
+                    borderColor: `${currentTheme.secondaryGlow}55`,
+                  }}
+                >
+                  {t.rotateLabel}
+                </span>
+                <span className="text-[11px]">{t.rotateDesc}</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <span className="bg-sky-500/20 text-sky-300 border border-sky-500/40 px-1.5 py-0.5 rounded font-mono font-bold text-[10px] shrink-0">
+                  {t.fastFallLabel}
+                </span>
+                <span className="text-[11px]">{t.fastFallDesc}</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-1.5 py-0.5 rounded font-mono font-bold text-[10px] shrink-0">
+                  {t.pointsLabel}
+                </span>
+                <span className="text-[11px]">{t.pointsDesc}</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <span className="bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 px-1.5 py-0.5 rounded font-mono font-bold text-[10px] shrink-0">
+                  🛡️ {t.shieldPowerupName}
+                </span>
+                <span className="text-[11px]">{t.shieldDesc}</span>
+              </div>
+            </div>
+          )}
+
+          {/* Daily Missions Panel BELOW Instructions */}
+          <DailyMissionsCard
+            missionsState={missionsState}
+            onOpenModal={() => setIsMissionsOpen(true)}
+            onClaim={handleClaimMission}
+            t={t}
+            currentTheme={currentTheme}
+          />
+
+          {/* Leaderboard Card with Local / Global Toggle */}
+          <div className="w-full max-w-xs bg-slate-900/90 border border-amber-500/35 rounded-xl p-2.5 mb-2.5 shadow-lg">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-1.5 mb-2">
+              {/* Tab Selector Buttons */}
+              <div className="flex items-center gap-1 bg-slate-950/70 p-0.5 rounded-lg border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setLeaderboardTab('local')}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition flex items-center gap-1 ${
+                    leaderboardTab === 'local'
+                      ? 'bg-amber-500/25 text-amber-300 border border-amber-400/50 shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <span>{t.tabLocal}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLeaderboardTab('global');
+                    loadGlobalScores();
+                  }}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition flex items-center gap-1 ${
+                    leaderboardTab === 'global'
+                      ? 'bg-cyan-500/25 text-cyan-300 border border-cyan-400/50 shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <span>{t.tabGlobal}</span>
+                </button>
+              </div>
+
+              {leaderboardTab === 'local' ? (
+                <span className="text-[10px] text-slate-400 font-mono">
+                  {todayDateStr} • {t.resetsDaily}
+                </span>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] text-cyan-400/90 font-mono">
+                    {isGlobalOffline ? (
+                      <span className="text-amber-400 text-[9px]">{t.offlineNotice}</span>
+                    ) : (
+                      <span>{t.globalTop5Title}</span>
+                    )}
+                  </span>
+                  {globalEntries.length > 0 && !isGlobalOffline && (
+                    <button
+                      type="button"
+                      onClick={handleClearGlobalLeaderboard}
+                      title={t.clearLeaderboardBtn}
+                      className="p-1 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Local View */}
+            {leaderboardTab === 'local' ? (
+              dailyScores.length === 0 ? (
+                <p className="text-[11px] text-slate-400 text-center py-1">
+                  {t.dailyLeaderboardEmpty}
+                </p>
+              ) : (
+                <div className="grid grid-cols-3 gap-1.5 text-center">
+                  {[0, 1, 2].map((idx) => {
+                    const sc = dailyScores[idx];
+                    const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉';
+                    const labelColor =
+                      idx === 0 ? 'text-yellow-400' : idx === 1 ? 'text-slate-200' : 'text-amber-500';
+                    return (
+                      <div
+                        key={idx}
+                        className={`rounded-lg py-1 px-1 border ${
+                          sc !== undefined
+                            ? 'bg-slate-800/80 border-slate-700'
+                            : 'bg-slate-950/40 border-slate-800/40'
+                        }`}
+                      >
+                        <div className="text-[10px] text-slate-400 font-bold">{medal} #{idx + 1}</div>
+                        <div className={`font-mono font-black text-xs sm:text-sm ${labelColor}`}>
+                          {sc !== undefined ? sc : '--'}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )
+            ) : (
+              /* Global View */
+              <div className="space-y-1">
+                {isLoadingGlobal && globalEntries.length === 0 ? (
+                  <p className="text-[11px] text-slate-400 text-center py-2 animate-pulse">Loading scores...</p>
+                ) : globalEntries.length === 0 ? (
+                  <div className="py-2 px-2 text-center rounded-lg bg-slate-950/60 border border-slate-800/80">
+                    <p className="text-[10px] text-slate-400">{t.globalLeaderboardEmpty}</p>
+                    <div className="grid grid-cols-3 gap-1 mt-1.5 text-[10px] font-mono text-slate-500">
+                      <div className="py-0.5 rounded bg-slate-900/60 border border-slate-800/50">🥇 #1 --</div>
+                      <div className="py-0.5 rounded bg-slate-900/60 border border-slate-800/50">🥈 #2 --</div>
+                      <div className="py-0.5 rounded bg-slate-900/60 border border-slate-800/50">🥉 #3 --</div>
+                    </div>
+                  </div>
+                ) : (
+                  globalEntries.slice(0, 5).map((entry, idx) => {
+                    const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+                    const displayName = entry.name || entry.tag || 'AAA';
+                    return (
+                      <div
+                        key={`${displayName}-${entry.score}-${idx}`}
+                        className="flex items-center justify-between px-2 py-0.5 rounded text-xs bg-slate-950/50 border border-slate-800/70 text-slate-300"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="w-5 text-center text-[10px] font-bold text-slate-400">{medal}</span>
+                          <span className="font-mono font-black tracking-widest text-cyan-300">{displayName}</span>
+                        </div>
+                        <span className="font-mono font-bold text-slate-100 text-xs">{entry.score} pts</span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="text-xs text-amber-300 mb-3 font-bold flex items-center gap-1.5">
+            <span>🏆 {t.highScorePrefix}</span>
+            <span className="text-sm text-yellow-300">{highScore}</span>
+          </div>
+
+          <button
+            id="start-game-btn"
+            type="button"
+            onClick={startGame}
+            className="w-full max-w-xs py-3 px-6 rounded-full font-black text-sm uppercase tracking-widest text-slate-950 shadow-lg active:scale-95 transition"
+            style={{
+              background: `linear-gradient(135deg, ${currentTheme.primaryGlow}, ${currentTheme.secondaryGlow})`,
+              boxShadow: `0 0 25px ${currentTheme.primaryGlow}88`,
+            }}
+          >
+            {t.startBtn}
+          </button>
+        </div>
+      )}
+
+      {/* Pause Screen Overlay */}
+      {gameState === 'PAUSED' && (
+        <div
+          id="pause-screen-overlay"
+          className="absolute inset-0 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-20 animate-fadeIn"
+        >
+          <div className="w-16 h-16 rounded-full border-2 border-yellow-400/60 bg-yellow-500/10 flex items-center justify-center mb-3 shadow-[0_0_20px_rgba(250,204,21,0.4)]">
+            <span className="text-3xl text-yellow-400 font-mono tracking-widest">||</span>
+          </div>
+
+          <h2 className="text-3xl font-black tracking-widest text-yellow-400 uppercase mb-1 drop-shadow-[0_0_15px_rgba(250,204,21,0.7)]">
+            {t.pauseTitle}
+          </h2>
+          <p className="text-xs text-slate-300 mb-2.5">{t.pauseDesc}</p>
+
+          {/* Daily Missions Panel at the TOP of Pause Screen */}
+          <div className="w-full max-w-xs bg-slate-900/80 border border-slate-700/60 rounded-xl p-2.5 mb-2.5 shadow-xl flex justify-between items-center text-sm">
+            <span className="text-slate-400">{t.hudScore}:</span>
+            <span className="font-extrabold text-base" style={{ color: currentTheme.primaryGlow }}>
+              {currentScore}
+            </span>
+          </div>
+
+          <DailyMissionsCard
+            missionsState={missionsState}
+            onOpenModal={() => setIsMissionsOpen(true)}
+            onClaim={handleClaimMission}
+            t={t}
+            currentTheme={currentTheme}
+          />
+
+          <button
+            id="resume-game-btn"
+            type="button"
+            onClick={handleTogglePause}
+            className="w-full max-w-xs py-3 px-6 rounded-full font-black text-sm uppercase tracking-widest text-slate-950 bg-gradient-to-r from-yellow-400 to-amber-500 hover:from-yellow-300 hover:to-amber-400 shadow-[0_0_25px_rgba(250,204,21,0.6)] active:scale-95 transition mb-2"
+          >
+            {t.resumeBtn}
+          </button>
+
+          {/* Action Row: Home & Settings */}
+          <div className="w-full max-w-xs grid grid-cols-2 gap-2">
+            <button
+              id="pause-home-btn"
+              type="button"
+              onClick={handleGoHome}
+              className="py-2.5 px-3 rounded-xl border border-sky-500/50 bg-sky-950/60 hover:bg-sky-900/80 text-sky-200 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 shadow-md"
+            >
+              <Home className="w-4 h-4 text-sky-400" />
+              <span>{t.homeBtn}</span>
+            </button>
+
+            <button
+              id="pause-settings-btn"
+              type="button"
+              onClick={() => setIsSettingsOpen(true)}
+              className="py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-900/80 hover:bg-slate-800 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 shadow-md"
+            >
+              <Settings className="w-4 h-4 text-slate-400" />
+              <span>{t.settingsTitle}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Game Over Screen Overlay */}
+      {gameState === 'GAMEOVER' && (
+        <div
+          id="game-over-overlay"
+          className="absolute inset-0 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-5 text-center z-20 animate-fadeIn overflow-y-auto"
+        >
+          <h2 className="text-3xl font-black text-rose-500 tracking-wider uppercase mb-1 drop-shadow-[0_0_15px_rgba(244,63,94,0.7)]">
+            {t.gameOverTitle}
+          </h2>
+          <p className="text-xs text-rose-300 mb-2.5">{t[deathReasonKey]}</p>
+
+          {/* Scores Panel */}
+          <div className="w-full max-w-xs bg-slate-900/90 border border-rose-500/30 rounded-xl p-3 mb-2 shadow-2xl">
+            <div className="flex justify-between items-center py-0.5 text-sm text-slate-300">
+              <span>{t.finalScoreLabel}</span>
+              <span className="font-extrabold text-lg" style={{ color: currentTheme.primaryGlow }}>
+                {finalScore}
+              </span>
+            </div>
+            <div className="flex justify-between items-center py-0.5 text-sm text-slate-300 border-t border-slate-800">
+              <span>{t.highScoreLabel}</span>
+              <span className="font-extrabold text-yellow-400 text-lg">{highScore}</span>
+            </div>
+            {isNewHigh && (
+              <div className="mt-1 text-xs font-black text-emerald-400 animate-pulse">
+                {t.newHighScoreBadge}
+              </div>
+            )}
+          </div>
+
+          {/* 3-Letter Tag Arcade Submission (Top Score Prompt) */}
+          {finalScore > 0 && (
+            <div className="w-full max-w-xs bg-slate-900/90 border border-cyan-500/30 rounded-xl p-2.5 mb-2 shadow-xl">
+              {!isSubmittedGlobal ? (
+                <form onSubmit={handleTagSubmit} className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="player-tag-input"
+                    className="text-[11px] font-bold text-cyan-300 flex items-center justify-center gap-1"
+                  >
+                    <span>🏷️</span>
+                    <span>{t.enterTagPrompt}</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="player-tag-input"
+                      type="text"
+                      maxLength={3}
+                      value={playerTag}
+                      onChange={(e) =>
+                        setPlayerTag(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3))
+                      }
+                      placeholder={t.tagPlaceholder}
+                      className="w-24 py-1 px-2 rounded-lg bg-slate-950 border border-cyan-400/60 text-center font-mono font-black text-base text-cyan-300 tracking-widest uppercase focus:outline-none focus:ring-2 focus:ring-cyan-400 shadow-[0_0_10px_rgba(6,182,212,0.3)]"
+                    />
+                    <button
+                      id="submit-tag-btn"
+                      type="submit"
+                      disabled={isSubmittingGlobal}
+                      className="flex-1 py-1.5 px-3 rounded-lg font-bold text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-cyan-400 to-teal-400 hover:from-cyan-300 hover:to-teal-300 shadow-md active:scale-95 transition disabled:opacity-50 flex items-center justify-center gap-1"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>{isSubmittingGlobal ? '...' : t.submitBtn}</span>
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="text-center py-1">
+                  <div className="text-xs font-black text-emerald-400 flex items-center justify-center gap-1">
+                    <Check className="w-4 h-4" />
+                    <span>{t.submittedBadge}</span>
+                    {submittedRank && (
+                      <span className="text-cyan-300 font-mono ml-1">
+                        {t.globalRankBadge}{submittedRank}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Leaderboard Card in Game Over */}
+          <div className="w-full max-w-xs bg-slate-900/90 border border-slate-700/60 rounded-xl p-2.5 mb-2.5 text-xs shadow-xl">
+            <div className="flex justify-between items-center mb-1.5 pb-1 border-b border-slate-800">
+              <div className="flex items-center gap-1 bg-slate-950/70 p-0.5 rounded-lg border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setLeaderboardTab('local')}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition ${
+                    leaderboardTab === 'local'
+                      ? 'bg-amber-500/25 text-amber-300 border border-amber-400/50'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  {t.tabLocal}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLeaderboardTab('global');
+                    loadGlobalScores();
+                  }}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition ${
+                    leaderboardTab === 'global'
+                      ? 'bg-cyan-500/25 text-cyan-300 border border-cyan-400/50'
+                      : 'text-slate-400'
+                  }`}
+                >
+                  {t.tabGlobal}
+                </button>
+              </div>
+
+              {leaderboardTab === 'local' ? (
+                <span className="text-[10px] text-slate-400">{todayDateStr}</span>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] text-cyan-400/80">
+                    {isGlobalOffline ? t.offlineNotice : t.globalTop5Title}
+                  </span>
+                  {globalEntries.length > 0 && !isGlobalOffline && (
+                    <button
+                      type="button"
+                      onClick={handleClearGlobalLeaderboard}
+                      title={t.clearLeaderboardBtn}
+                      className="p-1 rounded hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 transition"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Local Daily Leaderboard */}
+            {leaderboardTab === 'local' ? (
+              <>
+                <div className="grid grid-cols-3 gap-1.5 text-center mb-1">
+                  {[0, 1, 2].map((idx) => {
+                    const sc = dailyScores[idx];
+                    const isCurrentGameRank = todayRank === idx + 1;
+                    const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉';
+                    return (
+                      <div
+                        key={idx}
+                        className={`rounded-lg py-1 px-1 border transition ${
+                          isCurrentGameRank
+                            ? 'bg-amber-500/20 border-amber-400 text-amber-300 ring-1 ring-amber-400/50'
+                            : sc !== undefined
+                            ? 'bg-slate-800/80 border-slate-700 text-slate-200'
+                            : 'bg-slate-950/50 border-slate-800/40 text-slate-500'
+                        }`}
+                      >
+                        <div className="text-[10px] font-bold">{medal} #{idx + 1}</div>
+                        <div className="font-mono font-black text-xs sm:text-sm">
+                          {sc !== undefined ? sc : '--'}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                {todayRank && (
+                  <div className="text-center text-[11px] font-bold text-amber-300 pt-0.5 border-t border-slate-800 animate-pulse">
+                    ⭐ {t.dailyRankBadge}{todayRank}!
+                  </div>
+                )}
+              </>
+            ) : (
+              /* Global Leaderboard View */
+              <div className="space-y-1">
+                {globalEntries.length === 0 ? (
+                  <div className="py-2.5 px-2 text-center rounded-lg bg-slate-950/60 border border-slate-800/80">
+                    <p className="text-[11px] text-slate-400 font-medium">{t.globalLeaderboardEmpty}</p>
+                    <div className="grid grid-cols-3 gap-1.5 mt-2 text-[10px] font-mono text-slate-500">
+                      <div className="py-1 rounded bg-slate-900/60 border border-slate-800/50">🥇 #1 --</div>
+                      <div className="py-1 rounded bg-slate-900/60 border border-slate-800/50">🥈 #2 --</div>
+                      <div className="py-1 rounded bg-slate-900/60 border border-slate-800/50">🥉 #3 --</div>
+                    </div>
+                  </div>
+                ) : (
+                  globalEntries.slice(0, 5).map((entry, idx) => {
+                    const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+                    const displayName = entry.name || entry.tag || 'AAA';
+                    const isUser = isSubmittedGlobal && displayName === playerTag.toUpperCase();
+                    return (
+                      <div
+                        key={`${displayName}-${entry.score}-${idx}`}
+                        className={`flex items-center justify-between px-2 py-0.5 rounded text-xs transition ${
+                          isUser
+                            ? 'bg-cyan-500/25 border border-cyan-400 text-cyan-200 font-bold ring-1 ring-cyan-400/40'
+                            : 'bg-slate-950/50 border border-slate-800/70 text-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="w-5 text-center text-[10px] font-bold text-slate-400">{medal}</span>
+                          <span className="font-mono font-black tracking-widest text-cyan-300">{displayName}</span>
+                        </div>
+                        <span className="font-mono font-bold text-slate-100 text-xs">{entry.score} pts</span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
+
+          <button
+            id="restart-game-btn"
+            type="button"
+            onClick={startGame}
+            className="w-full max-w-xs py-3 px-6 rounded-full font-black text-sm uppercase tracking-widest text-white bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-400 hover:to-pink-500 shadow-[0_0_25px_rgba(244,63,94,0.6)] active:scale-95 transition mb-2"
+          >
+            {t.playAgainBtn}
+          </button>
+
+          {/* Action Row: Home & Settings */}
+          <div className="w-full max-w-xs grid grid-cols-2 gap-2">
+            <button
+              id="gameover-home-btn"
+              type="button"
+              onClick={handleGoHome}
+              className="py-2.5 px-3 rounded-xl border border-sky-500/50 bg-sky-950/60 hover:bg-sky-900/80 text-sky-200 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 shadow-md"
+            >
+              <Home className="w-4 h-4 text-sky-400" />
+              <span>{t.homeBtn}</span>
+            </button>
+
+            <button
+              id="gameover-settings-btn"
+              type="button"
+              onClick={() => setIsSettingsOpen(true)}
+              className="py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-900/80 hover:bg-slate-800 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 shadow-md"
+            >
+              <Settings className="w-4 h-4 text-slate-400" />
+              <span>{t.settingsTitle}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Pop-up Settings Modal (⚙️) */}
+      {isSettingsOpen && (
+        <div
+          id="settings-modal-overlay"
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
+          onClick={() => setIsSettingsOpen(false)}
+        >
+          <div
+            id="settings-modal-card"
+            className="relative w-full max-w-sm bg-slate-900/95 border rounded-2xl p-5 shadow-2xl text-slate-200 space-y-4"
+            style={{
+              borderColor: `${currentTheme.primaryGlow}77`,
+              boxShadow: `0 0 30px ${currentTheme.primaryGlow}33`,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <div
+                  className="w-7 h-7 rounded-lg flex items-center justify-center border"
+                  style={{
+                    borderColor: `${currentTheme.primaryGlow}88`,
+                    backgroundColor: `${currentTheme.primaryGlow}22`,
+                    color: currentTheme.primaryGlow,
+                  }}
+                >
+                  <Settings className="w-4 h-4" />
+                </div>
+                <h3
+                  className="font-black text-base tracking-wider uppercase"
+                  style={{ color: currentTheme.primaryGlow }}
+                >
+                  {t.settingsTitle}
+                </h3>
+              </div>
+              <button
+                id="close-settings-btn"
+                type="button"
+                onClick={() => setIsSettingsOpen(false)}
+                className="w-8 h-8 rounded-full bg-slate-800/80 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white transition"
+                title={t.settingsClose}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Language Section */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-400 uppercase tracking-wider">
+                <Globe className="w-3.5 h-3.5 text-slate-400" />
+                <span>{t.settingsLangHeader}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {LANGUAGE_OPTIONS.map((item) => {
+                  const isSelected = lang === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => selectLanguage(item.id)}
+                      className={`py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-between ${
+                        isSelected
+                          ? 'bg-slate-800 text-white shadow-md'
+                          : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                      }`}
+                      style={{
+                        borderColor: isSelected ? currentTheme.primaryGlow : undefined,
+                        boxShadow: isSelected ? `0 0 12px ${currentTheme.primaryGlow}44` : undefined,
+                        color: isSelected ? currentTheme.primaryGlow : undefined,
+                      }}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="text-base">{item.flag}</span>
+                        <span>{item.name}</span>
+                      </div>
+                      {isSelected && <Check className="w-3.5 h-3.5" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Theme Section */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-slate-400 uppercase tracking-wider">
+                <Palette className="w-3.5 h-3.5 text-slate-400" />
+                <span>{t.settingsThemeHeader}</span>
+              </div>
+              <div className="space-y-1.5">
+                {THEME_OPTIONS.map((item) => {
+                  const isSelected = themeId === item.id;
+                  const th = NEON_THEMES[item.id];
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => selectTheme(item.id)}
+                      className={`w-full py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-between ${
+                        isSelected
+                          ? 'bg-slate-800 text-white shadow-md'
+                          : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                      }`}
+                      style={{
+                        borderColor: isSelected ? th.primaryGlow : undefined,
+                        boxShadow: isSelected ? `0 0 14px ${th.primaryGlow}44` : undefined,
+                      }}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex items-center gap-1">
+                          <span
+                            className="w-3.5 h-3.5 rounded-full inline-block shadow-sm"
+                            style={{ backgroundColor: th.primaryGlow, boxShadow: `0 0 8px ${th.primaryGlow}` }}
+                          />
+                          <span
+                            className="w-3.5 h-3.5 rounded-full inline-block shadow-sm"
+                            style={{ backgroundColor: th.secondaryGlow, boxShadow: `0 0 8px ${th.secondaryGlow}` }}
+                          />
+                        </div>
+                        <span className={isSelected ? 'text-white' : 'text-slate-300'}>{item.name}</span>
+                      </div>
+                      {isSelected ? (
+                        <span
+                          className="text-[10px] font-mono px-2 py-0.5 rounded-full border"
+                          style={{ borderColor: th.primaryGlow, color: th.primaryGlow }}
+                        >
+                          ACTIVE
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-slate-500 font-mono">{item.badge}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Sound Setting Row */}
+            <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-400">8-BIT AUDIO</span>
+              <button
+                type="button"
+                onClick={toggleSound}
+                className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 transition ${
+                  isSoundOn
+                    ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                    : 'bg-slate-800 border-slate-700 text-slate-400'
+                }`}
+              >
+                {isSoundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                <span>{isSoundOn ? t.soundOn : t.soundOff}</span>
+              </button>
+            </div>
+
+            {/* Game Guide Section */}
+            <div className="pt-2 border-t border-slate-800 space-y-1.5 text-left">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
+                  <HelpCircle className="w-3.5 h-3.5 text-sky-400" />
+                  <span>GAME INSTRUCTIONS</span>
+                </span>
+                <span className="text-[10px] font-mono text-slate-400">
+                  {instructionViews >= 2 ? '2/2 (Hidden)' : `${instructionViews}/2 (Active)`}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleResetInstructions}
+                className="w-full py-1.5 px-3 rounded-xl border border-sky-500/40 bg-sky-950/40 hover:bg-sky-900/50 text-sky-300 text-xs font-bold flex items-center justify-center gap-2 transition active:scale-95 shadow-sm"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-sky-400" />
+                <span>{t.resetInstructionsBtn}</span>
+              </button>
+            </div>
+
+            {/* Global Leaderboard Clear Section */}
+            <div className="pt-2 border-t border-slate-800 space-y-1.5 text-left">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
+                  <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                  <span>GLOBAL LEADERBOARD</span>
+                </span>
+                <span className="text-[10px] font-mono text-slate-400">
+                  {globalEntries.length} {globalEntries.length === 1 ? 'score' : 'scores'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleClearGlobalLeaderboard}
+                disabled={isLoadingGlobal}
+                className="w-full py-1.5 px-3 rounded-xl border border-rose-500/40 bg-rose-950/40 hover:bg-rose-900/50 text-rose-300 text-xs font-bold flex items-center justify-center gap-2 transition active:scale-95 disabled:opacity-50 shadow-sm"
+              >
+                <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                <span>{isLoadingGlobal ? '...' : t.clearLeaderboardBtn}</span>
+              </button>
+            </div>
+
+            {/* Close Button */}
+            <button
+              id="settings-done-btn"
+              type="button"
+              onClick={() => setIsSettingsOpen(false)}
+              className="w-full py-2.5 px-4 rounded-xl font-black text-xs uppercase tracking-wider text-slate-950 shadow-md active:scale-95 transition"
+              style={{
+                background: `linear-gradient(135deg, ${currentTheme.primaryGlow}, ${currentTheme.secondaryGlow})`,
+                boxShadow: `0 0 15px ${currentTheme.primaryGlow}55`,
+              }}
+            >
+              {t.settingsClose} (✖)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Daily Missions Modal */}
+      <DailyMissionsModal
+        isOpen={isMissionsOpen}
+        onClose={() => setIsMissionsOpen(false)}
+        missionsState={missionsState}
+        onClaim={handleClaimMission}
+        t={t}
+        currentTheme={currentTheme}
+      />
+    </div>
+  );
+}

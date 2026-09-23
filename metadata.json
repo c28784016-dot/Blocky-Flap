@@ -1,0 +1,6 @@
+{
+  "name": "Blocky Flap",
+  "description": "Blocky Flap - A retro-neon arcade game fusing Flappy Bird gravity with rotating Tetris obstacles, 3 dynamic neon themes, daily leaderboard, and 8-bit sound effects.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

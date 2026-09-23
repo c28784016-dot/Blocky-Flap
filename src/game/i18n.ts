@@ -1,0 +1,503 @@
+export type Language = 'en' | 'tl' | 'es' | 'ja';
+
+export interface Translations {
+  gameTitle: string;
+  gameSubtitle: string;
+  instructionsTitle: string;
+  tapLabel: string;
+  tapDesc: string;
+  rotateLabel: string;
+  rotateDesc: string;
+  gatesLabel: string;
+  gatesDesc: string;
+  pointsLabel: string;
+  pointsDesc: string;
+  highScorePrefix: string;
+  startBtn: string;
+  hudScore: string;
+  hudBest: string;
+  ctrlJump: string;
+  ctrlRotate: string;
+  wallMatched: string;
+  wallRotate: string;
+  pointScored: string;
+  morphedTo: string;
+  gameOverTitle: string;
+  deathCeiling: string;
+  deathGround: string;
+  deathWrongRotation: string;
+  deathWall: string;
+  finalScoreLabel: string;
+  highScoreLabel: string;
+  newHighScoreBadge: string;
+  playAgainBtn: string;
+  soundOn: string;
+  soundOff: string;
+  langName: string;
+  pauseTitle: string;
+  pauseDesc: string;
+  resumeBtn: string;
+  homeBtn: string;
+  pauseTooltip: string;
+  dailyLeaderboardTitle: string;
+  dailyLeaderboardEmpty: string;
+  dailyRankBadge: string;
+  themeLabel: string;
+  todayLabel: string;
+  resetsDaily: string;
+  // Settings & Global Leaderboard
+  settingsTitle: string;
+  settingsClose: string;
+  settingsLangHeader: string;
+  settingsThemeHeader: string;
+  tabLocal: string;
+  tabGlobal: string;
+  globalTop5Title: string;
+  globalLeaderboardEmpty: string;
+  enterTagPrompt: string;
+  submitBtn: string;
+  submittedBadge: string;
+  globalRankBadge: string;
+  offlineNotice: string;
+  tagPlaceholder: string;
+  // Daily Missions
+  missionsTitle: string;
+  missionsSubtitle: string;
+  missionsButton: string;
+  missionsBadgeUnlocked: string;
+  missionRotateTitle: string;
+  missionRotateDesc: string;
+  missionScoreTitle: string;
+  missionScoreDesc: string;
+  missionGamesTitle: string;
+  missionGamesDesc: string;
+  missionClaimBtn: string;
+  missionClaimedBadge: string;
+  missionProgressLabel: string;
+  badgeSpinner: string;
+  badgeMarksman: string;
+  badgeSurvivor: string;
+  badgesTitle: string;
+  missionsAllCompleted: string;
+  floatingControlsGuide: string;
+  comboText: string;
+  comboMultiplierLabel: string;
+  ctrlFastFall: string;
+  fastFallLabel: string;
+  fastFallDesc: string;
+  speedUpAlert: string;
+  speedLevel: string;
+  clearLeaderboardBtn: string;
+  clearLeaderboardConfirm: string;
+  leaderboardClearedToast: string;
+  howToPlayToggle: string;
+  howToPlayHide: string;
+  resetInstructionsBtn: string;
+  instructionsResetToast: string;
+  shieldPowerupName: string;
+  shieldActiveBadge: string;
+  shieldSavedAlert: string;
+  shieldDesc: string;
+}
+
+export const LANGUAGE_OPTIONS: { id: Language; name: string; code: string; flag: string }[] = [
+  { id: 'en', name: 'English', code: 'EN', flag: '🇺🇸' },
+  { id: 'tl', name: 'Tagalog', code: 'TL', flag: '🇵🇭' },
+  { id: 'es', name: 'Español', code: 'ES', flag: '🇪🇸' },
+  { id: 'ja', name: '日本語', code: 'JA', flag: '🇯🇵' },
+];
+
+export const TRANSLATIONS: Record<Language, Translations> = {
+  en: {
+    gameTitle: 'BLOCKY FLAP',
+    gameSubtitle: 'HYBRID OF FLAPPY BIRD & TETRIS',
+    instructionsTitle: 'HOW TO PLAY',
+    tapLabel: 'TAP / SPACE',
+    tapDesc: 'Flap upward against gravity.',
+    rotateLabel: 'ROTATE / R',
+    rotateDesc: 'Rotate your block 90° to fit through the laser wall cutout.',
+    gatesLabel: 'WALL GATES',
+    gatesDesc: 'Only fits when rotation & height match the cutout.',
+    pointsLabel: '+1 POINT',
+    pointsDesc: 'Clear each gate to score and morph into a new block!',
+    highScorePrefix: 'All-Time Best:',
+    startBtn: '▶ START GAME',
+    hudScore: 'SCORE',
+    hudBest: 'BEST',
+    ctrlJump: 'JUMP',
+    ctrlRotate: 'ROTATE 90°',
+    wallMatched: '✓ MATCHED!',
+    wallRotate: '⟳ ROTATE!',
+    pointScored: '+1 POINT!',
+    morphedTo: 'MORPHED TO ',
+    gameOverTitle: 'GAME OVER',
+    deathCeiling: 'Hit the Ceiling!',
+    deathGround: 'Crashed to the Ground!',
+    deathWrongRotation: 'Wrong Orientation! Crashed into Laser Cutout.',
+    deathWall: 'Crashed into Wall Barrier!',
+    finalScoreLabel: 'Final Score:',
+    highScoreLabel: 'All-Time Best:',
+    newHighScoreBadge: '🎉 NEW ALL-TIME RECORD!',
+    playAgainBtn: '↺ PLAY AGAIN',
+    soundOn: 'Sound: ON',
+    soundOff: 'Sound: OFF',
+    langName: 'English',
+    pauseTitle: 'PAUSED',
+    pauseDesc: 'Tap Resume or press P to continue',
+    resumeBtn: '▶ RESUME GAME',
+    homeBtn: 'HOME SCREEN',
+    pauseTooltip: 'Pause Game (P)',
+    dailyLeaderboardTitle: 'DAILY TOP 3',
+    dailyLeaderboardEmpty: 'No scores today yet. Set the first record!',
+    dailyRankBadge: "TODAY'S RANK #",
+    themeLabel: 'THEME',
+    todayLabel: 'Today',
+    resetsDaily: 'Resets daily',
+    settingsTitle: 'SETTINGS',
+    settingsClose: 'Close',
+    settingsLangHeader: 'LANGUAGE',
+    settingsThemeHeader: 'NEON THEME',
+    tabLocal: '📱 LOCAL',
+    tabGlobal: '🌍 GLOBAL',
+    globalTop5Title: 'GLOBAL TOP 5',
+    globalLeaderboardEmpty: 'No scores yet. Play to set the first record!',
+    enterTagPrompt: 'ENTER 3-LETTER TAG:',
+    submitBtn: 'SUBMIT SCORE',
+    submittedBadge: '✓ SUBMITTED!',
+    globalRankBadge: 'GLOBAL RANK #',
+    offlineNotice: 'Offline Mode (Local Cache)',
+    tagPlaceholder: 'AAA',
+    // Daily Missions
+    missionsTitle: 'DAILY MISSIONS',
+    missionsSubtitle: 'Complete daily tasks to unlock exclusive aesthetic neon badges!',
+    missionsButton: '🎯 MISSIONS',
+    missionsBadgeUnlocked: 'New Badge Unlocked!',
+    missionRotateTitle: 'Rotate 10 times in a single run',
+    missionRotateDesc: 'Master rotation agility before clearing gates',
+    missionScoreTitle: 'Reach a score of 5',
+    missionScoreDesc: 'Fly through 5 laser wall gates in one session',
+    missionGamesTitle: 'Play 3 games today',
+    missionGamesDesc: 'Keep your daily arcade practice going strong',
+    missionClaimBtn: 'CLAIM BADGE',
+    missionClaimedBadge: '✓ UNLOCKED',
+    missionProgressLabel: 'Progress',
+    badgeSpinner: 'Spinner',
+    badgeMarksman: 'Marksman',
+    badgeSurvivor: 'Survivor',
+    badgesTitle: 'DAILY BADGES',
+    missionsAllCompleted: 'All Daily Missions Completed! 🎉',
+    floatingControlsGuide: '▲ Tap to Jump • ▼ Hold to Fast Fall • ↻ Rotate',
+    comboText: 'COMBO',
+    comboMultiplierLabel: 'MULTIPLIER',
+    ctrlFastFall: 'FAST FALL',
+    fastFallLabel: 'FAST FALL / S',
+    fastFallDesc: 'Hold Down / S to dive down quickly through tight lower gates.',
+    speedUpAlert: 'SPEED UP!',
+    speedLevel: 'SPD',
+    clearLeaderboardBtn: 'Clear Global Scores',
+    clearLeaderboardConfirm: 'Are you sure you want to delete all global leaderboard scores?',
+    leaderboardClearedToast: 'Global scores cleared successfully!',
+    howToPlayToggle: 'How to Play / Controls',
+    howToPlayHide: '▲ Hide Instructions',
+    resetInstructionsBtn: 'Show In-Game Guide Again (2x)',
+    instructionsResetToast: 'Guide reset! Will show in next 2 games.',
+    shieldPowerupName: 'INVINCIBILITY SHIELD',
+    shieldActiveBadge: 'SHIELD READY (1 HIT)',
+    shieldSavedAlert: 'SHIELD SAVED YOU!',
+    shieldDesc: 'Collect floating shields to safely absorb 1 collision without crashing!',
+  },
+  tl: {
+    gameTitle: 'BLOCKY FLAP',
+    gameSubtitle: 'HYBRID NG FLAPPY BIRD AT TETRIS',
+    instructionsTitle: 'PAANO LARUIN',
+    tapLabel: 'TAP / SPACE',
+    tapDesc: 'Tumalon pataas (Flap) laban sa gravity.',
+    rotateLabel: 'ROTATE / R',
+    rotateDesc: 'Paikutin 90° ang Tetris block para magkasya sa cutout.',
+    gatesLabel: 'WALL GATES',
+    gatesDesc: 'Kakasya lamang kapag tama ang oryentasyon at taas.',
+    pointsLabel: '+1 PUNTOS',
+    pointsDesc: 'Bawat lulusot, mag-iiba ang hugis ng iyong Tetris block!',
+    highScorePrefix: 'Pinakamataas:',
+    startBtn: '▶ MAGSIMULA',
+    hudScore: 'ISKOR',
+    hudBest: 'RECORD',
+    ctrlJump: 'TALON',
+    ctrlRotate: 'IKOT 90°',
+    wallMatched: '✓ TUMUGMA!',
+    wallRotate: '⟳ PAIKUTIN!',
+    pointScored: '+1 PUNTOS!',
+    morphedTo: 'NAGING ',
+    gameOverTitle: 'GAME OVER',
+    deathCeiling: 'Tumama sa Kisame (Ceiling)!',
+    deathGround: 'Bumagsak sa Sahig (Ground)!',
+    deathWrongRotation: 'Maling Oryentasyon! Bumangga sa Laser Cutout.',
+    deathWall: 'Bumangga sa Pader (Naligaw sa Aperture)!',
+    finalScoreLabel: 'Huling Iskor:',
+    highScoreLabel: 'Pinakamataas:',
+    newHighScoreBadge: '🎉 BAGONG ALL-TIME RECORD!',
+    playAgainBtn: '↺ SUBUKAN MULI',
+    soundOn: 'Tunog: BUKAS',
+    soundOff: 'Tunog: SARADO',
+    langName: 'Tagalog',
+    pauseTitle: 'NAKA-PAUSE',
+    pauseDesc: 'Pindutin ang Ipagpatuloy o P para magpatuloy',
+    resumeBtn: '▶ IPAGPATULOY',
+    homeBtn: 'PAPUNTANG HOME',
+    pauseTooltip: 'I-pause ang Laro (P)',
+    dailyLeaderboardTitle: 'ARAWANG TOP 3',
+    dailyLeaderboardEmpty: 'Wala pang iskor ngayong araw. Maging una!',
+    dailyRankBadge: 'ARAWANG RANK #',
+    themeLabel: 'TEMA',
+    todayLabel: 'Ngayon',
+    resetsDaily: 'Nag-rereset araw-araw',
+    settingsTitle: 'MGA SETTING',
+    settingsClose: 'Isara',
+    settingsLangHeader: 'WIKA (LANGUAGE)',
+    settingsThemeHeader: 'NEON TEMA',
+    tabLocal: '📱 LOKAL',
+    tabGlobal: '🌍 GLOBAL',
+    globalTop5Title: 'PANDAIGDIGANG TOP 5',
+    globalLeaderboardEmpty: 'Wala pang tala. Maglaro upang maging una sa talaan!',
+    enterTagPrompt: 'ILAGAY ANG 3-LETTER TAG:',
+    submitBtn: 'IPASA ANG ISKOR',
+    submittedBadge: '✓ NAIPASA!',
+    globalRankBadge: 'GLOBAL RANK #',
+    offlineNotice: 'Offline Mode (Lokal na Cache)',
+    tagPlaceholder: 'AAA',
+    // Daily Missions
+    missionsTitle: 'MGA ARAWANG MISYON',
+    missionsSubtitle: 'Tapusin ang mga misyon araw-araw upang ma-unlock ang mga aesthetic neon badge!',
+    missionsButton: '🎯 MGA MISYON',
+    missionsBadgeUnlocked: 'Bagong Badge Na-unlock!',
+    missionRotateTitle: 'Mag-rotate ng 10 beses sa isang laro',
+    missionRotateDesc: 'Maging bihasa sa mabilisang pag-ikot bago pumasok sa pader',
+    missionScoreTitle: 'Abutin ang score na 5',
+    missionScoreDesc: 'Lumusot sa 5 laser gate sa isang laro',
+    missionGamesTitle: 'Maglaro ng 3 beses ngayong araw',
+    missionGamesDesc: 'Panatilihin ang tuloy-tuloy na paglalaro araw-araw',
+    missionClaimBtn: 'I-CLAIM ANG BADGE',
+    missionClaimedBadge: '✓ NA-UNLOCK NA',
+    missionProgressLabel: 'Progreso',
+    badgeSpinner: 'Spinner',
+    badgeMarksman: 'Marksman',
+    badgeSurvivor: 'Survivor',
+    badgesTitle: 'MGA ARAWANG BADGE',
+    missionsAllCompleted: 'Lahat ng Arawang Misyon ay Tapos Na! 🎉',
+    floatingControlsGuide: '▲ Tumalon • ▼ Fast Fall (Bumaba) • ↻ Paikutin',
+    comboText: 'COMBO',
+    comboMultiplierLabel: 'MULTIPLIER',
+    ctrlFastFall: 'FAST FALL',
+    fastFallLabel: 'FAST FALL / S',
+    fastFallDesc: 'I-hold ang Down / S para mabilis na bumaba sa masisikip na pader.',
+    speedUpAlert: 'BILIS NG TAKBO!',
+    speedLevel: 'BILIS',
+    clearLeaderboardBtn: 'Burahin ang Global Scores',
+    clearLeaderboardConfirm: 'Sigurado ka bang nais mong burahin ang lahat ng global leaderboard scores?',
+    leaderboardClearedToast: 'Matagumpay na nabura ang mga global score!',
+    howToPlayToggle: 'Paano Maglaro / Mga Kontrol',
+    howToPlayHide: '▲ Itago ang Instruksyon',
+    resetInstructionsBtn: 'Ipakita Ulit ang Gabay (2x)',
+    instructionsResetToast: 'Na-reset ang gabay! Lalabas ito sa susunod na 2 laro.',
+    shieldPowerupName: 'INVINCIBILITY SHIELD',
+    shieldActiveBadge: 'HANDANG SHIELD (1 HIT)',
+    shieldSavedAlert: 'INILIGTAS KA NG SHIELD!',
+    shieldDesc: 'Kumuha ng lumulutang na shield para ligtas na makalagpas sa 1 balakid!',
+  },
+  es: {
+    gameTitle: 'BLOCKY FLAP',
+    gameSubtitle: 'HÍBRIDO DE FLAPPY BIRD Y TETRIS',
+    instructionsTitle: 'CÓMO JUGAR',
+    tapLabel: 'TOCAR / ESPACIO',
+    tapDesc: 'Aletea hacia arriba contra la gravedad.',
+    rotateLabel: 'ROTAR / R',
+    rotateDesc: 'Gira tu bloque 90° para encajar en el recorte del muro.',
+    gatesLabel: 'PUERTAS LÁSER',
+    gatesDesc: 'Solo encaja cuando la rotación y la altura coinciden.',
+    pointsLabel: '+1 PUNTO',
+    pointsDesc: '¡Cruza cada puerta para ganar puntos y transformar tu bloque!',
+    highScorePrefix: 'Récord histórico:',
+    startBtn: '▶ EMPEZAR JUEGO',
+    hudScore: 'PUNTOS',
+    hudBest: 'RÉCORD',
+    ctrlJump: 'SALTAR',
+    ctrlRotate: 'GIRAR 90°',
+    wallMatched: '✓ ¡ENCAJA!',
+    wallRotate: '⟳ ¡GIRAR!',
+    pointScored: '¡+1 PUNTO!',
+    morphedTo: 'CAMBIÓ A ',
+    gameOverTitle: 'JUEGO TERMINADO',
+    deathCeiling: '¡Golpeaste el techo!',
+    deathGround: '¡Caíste al suelo!',
+    deathWrongRotation: '¡Rotación incorrecta! Chocaste con el recorte.',
+    deathWall: '¡Chocaste contra la barrera del muro!',
+    finalScoreLabel: 'Puntuación final:',
+    highScoreLabel: 'Récord histórico:',
+    newHighScoreBadge: '🎉 ¡NUEVO RÉCORD HISTÓRICO!',
+    playAgainBtn: '↺ JUGAR DE NUEVO',
+    soundOn: 'Sonido: SÍ',
+    soundOff: 'Sonido: NO',
+    langName: 'Español',
+    pauseTitle: 'EN PAUSA',
+    pauseDesc: 'Toca Reanudar o pulsa P para continuar',
+    resumeBtn: '▶ REANUDAR',
+    homeBtn: 'MENÚ PRINCIPAL',
+    pauseTooltip: 'Pausar juego (P)',
+    dailyLeaderboardTitle: 'TOP 3 DEL DÍA',
+    dailyLeaderboardEmpty: '¡Sin puntuaciones hoy aún! Sé el primero.',
+    dailyRankBadge: 'RANGO DE HOY #',
+    themeLabel: 'TEMA',
+    todayLabel: 'Hoy',
+    resetsDaily: 'Se reinicia a diario',
+    settingsTitle: 'AJUSTES',
+    settingsClose: 'Cerrar',
+    settingsLangHeader: 'IDIOMA',
+    settingsThemeHeader: 'TEMA NEÓN',
+    tabLocal: '📱 LOCAL',
+    tabGlobal: '🌍 GLOBAL',
+    globalTop5Title: 'TOP 5 GLOBAL',
+    globalLeaderboardEmpty: 'Sin puntuaciones aún. ¡Juega para ser el primero!',
+    enterTagPrompt: 'INGRESA TU TAG (3 LETRAS):',
+    submitBtn: 'ENVIAR PUNTUACIÓN',
+    submittedBadge: '✓ ¡ENVIADO!',
+    globalRankBadge: 'RANGO GLOBAL #',
+    offlineNotice: 'Modo sin conexión (Caché local)',
+    tagPlaceholder: 'AAA',
+    // Daily Missions
+    missionsTitle: 'MISIONES DIARIAS',
+    missionsSubtitle: '¡Completa tareas diarias para desbloquear insignias de neón exclusivas!',
+    missionsButton: '🎯 MISIONES',
+    missionsBadgeUnlocked: '¡Nueva Insignia Desbloqueada!',
+    missionRotateTitle: 'Gira 10 veces en una sola partida',
+    missionRotateDesc: 'Domina la agilidad de rotación antes de cruzar compuertas',
+    missionScoreTitle: 'Alcanza una puntuación de 5',
+    missionScoreDesc: 'Atraviesa 5 puertas láser en una sola partida',
+    missionGamesTitle: 'Juega 3 partidas hoy',
+    missionGamesDesc: 'Mantén activa tu racha diaria en el arcade',
+    missionClaimBtn: 'RECLAMAR INSIGNIA',
+    missionClaimedBadge: '✓ DESBLOQUEADO',
+    missionProgressLabel: 'Progreso',
+    badgeSpinner: 'Spinner',
+    badgeMarksman: 'Tirador',
+    badgeSurvivor: 'Superviviente',
+    badgesTitle: 'INSIGNIAS DEL DÍA',
+    missionsAllCompleted: '¡Todas las Misiones Diarias Completadas! 🎉',
+    floatingControlsGuide: '▲ Saltar • ▼ Caída Rápida • ↻ Rotar',
+    comboText: 'COMBO',
+    comboMultiplierLabel: 'MULTIPLICADOR',
+    ctrlFastFall: 'CAÍDA RÁPIDA',
+    fastFallLabel: 'CAÍDA RÁPIDA / S',
+    fastFallDesc: 'Mantén Abajo / S para descender rápidamente por puertas bajas.',
+    speedUpAlert: '¡MÁS RÁPIDO!',
+    speedLevel: 'VEL',
+    clearLeaderboardBtn: 'Borrar Puntuaciones Globales',
+    clearLeaderboardConfirm: '¿Estás seguro de que deseas eliminar todas las puntuaciones globales?',
+    leaderboardClearedToast: '¡Puntuaciones globales borradas con éxito!',
+    howToPlayToggle: 'Cómo Jugar / Controles',
+    howToPlayHide: '▲ Ocultar Instrucciones',
+    resetInstructionsBtn: 'Mostrar Guía de Juego Nuevamente (2x)',
+    instructionsResetToast: '¡Guía reiniciada! Se mostrará en los próximos 2 juegos.',
+    shieldPowerupName: 'ESCUDO DE INVENCIBILIDAD',
+    shieldActiveBadge: 'ESCUDO ACTIVO (1 GOLPE)',
+    shieldSavedAlert: '¡EL ESCUDO TE SALVÓ!',
+    shieldDesc: '¡Recoge escudos flotantes para absorber 1 choque sin estrellarte!',
+  },
+  ja: {
+    gameTitle: 'BLOCKY FLAP',
+    gameSubtitle: 'FLAPPY BIRD × TETRIS ハイブリッド',
+    instructionsTitle: '遊び方',
+    tapLabel: 'タップ / SPACE',
+    tapDesc: '重力に逆らって上へジャンプします。',
+    rotateLabel: '回転 / Rキー',
+    rotateDesc: 'ブロックを90°回転させてレーザー壁の隙間に合わせます。',
+    gatesLabel: '壁のゲート',
+    gatesDesc: '回転と高さが一致した時のみ隙間を通過できます。',
+    pointsLabel: '+1 ポイント',
+    pointsDesc: 'ゲートを抜けるとスコア加算！次のブロックへ変形します。',
+    highScorePrefix: '歴代最高:',
+    startBtn: '▶ ゲーム開始',
+    hudScore: 'スコア',
+    hudBest: '記録',
+    ctrlJump: 'ジャンプ',
+    ctrlRotate: '90°回転',
+    wallMatched: '✓ 一致！',
+    wallRotate: '⟳ 回転せよ！',
+    pointScored: '+1 点獲得！',
+    morphedTo: '変形: ',
+    gameOverTitle: 'ゲームオーバー',
+    deathCeiling: '天井に激突しました！',
+    deathGround: '地面に墜落しました！',
+    deathWrongRotation: '向きが違います！切り抜きに激突しました。',
+    deathWall: 'レーザー壁のバリアに激突しました！',
+    finalScoreLabel: '最終スコア:',
+    highScoreLabel: '歴代最高:',
+    newHighScoreBadge: '🎉 歴代新記録達成！',
+    playAgainBtn: '↺ もう一度プレイ',
+    soundOn: '効果音: ON',
+    soundOff: '効果音: OFF',
+    langName: '日本語',
+    pauseTitle: '一時停止中',
+    pauseDesc: '再開をタップするかPキーを押して続行',
+    resumeBtn: '▶ 再開する',
+    homeBtn: 'ホーム画面へ',
+    pauseTooltip: '一時停止 (P)',
+    dailyLeaderboardTitle: '本日のTOP 3',
+    dailyLeaderboardEmpty: '本日はまだ記録がありません。一番乗りを目指そう！',
+    dailyRankBadge: '本日の順位 #',
+    themeLabel: 'テーマ',
+    todayLabel: '本日',
+    resetsDaily: '毎日リセット',
+    settingsTitle: '設定',
+    settingsClose: '閉じる',
+    settingsLangHeader: '言語 (LANGUAGE)',
+    settingsThemeHeader: 'ネオンテーマ',
+    tabLocal: '📱 ローカル',
+    tabGlobal: '🌍 グローバル',
+    globalTop5Title: '世界 TOP 5',
+    globalLeaderboardEmpty: 'まだ記録がありません。プレイして最初のスコアを刻もう！',
+    enterTagPrompt: '3文字のタグを入力:',
+    submitBtn: 'スコアを登録',
+    submittedBadge: '✓ 送信完了！',
+    globalRankBadge: '世界ランク #',
+    offlineNotice: 'オフライン (ローカルキャッシュ)',
+    tagPlaceholder: 'AAA',
+    // Daily Missions
+    missionsTitle: 'デイリーミッション',
+    missionsSubtitle: '毎日のタスクをクリアして限定ネオンバッジを獲得しよう！',
+    missionsButton: '🎯 ミッション',
+    missionsBadgeUnlocked: '新バッジ解放！',
+    missionRotateTitle: '1回のプレイで10回回転する',
+    missionRotateDesc: 'ゲートを抜ける前にブロックの回転操作を極める',
+    missionScoreTitle: 'スコア5を達成する',
+    missionScoreDesc: '1回のプレイでレーザーゲートを5つ突破する',
+    missionGamesTitle: '今日3回プレイする',
+    missionGamesDesc: '毎日のアーケード挑戦を続けよう',
+    missionClaimBtn: 'バッジを受け取る',
+    missionClaimedBadge: '✓ 獲得済み',
+    missionProgressLabel: '進行状況',
+    badgeSpinner: 'スピナー',
+    badgeMarksman: 'マークスマン',
+    badgeSurvivor: 'サバイバー',
+    badgesTitle: 'デイリーバッジ',
+    missionsAllCompleted: '本日のデイリーミッション達成！🎉',
+    floatingControlsGuide: '▲ ジャンプ • ▼ 急速落下 • ↻ 回転',
+    comboText: 'コンボ',
+    comboMultiplierLabel: '倍率',
+    ctrlFastFall: '急速落下',
+    fastFallLabel: '急速落下 / S',
+    fastFallDesc: '下矢印/Sキー長押しで急降下して狭い隙間をくぐります。',
+    speedUpAlert: 'スピードアップ！',
+    speedLevel: '速度',
+    clearLeaderboardBtn: 'グローバルスコアを消去',
+    clearLeaderboardConfirm: 'グローバルランキングのスコアをすべて消去しますか？',
+    leaderboardClearedToast: 'グローバルスコアを消去しました！',
+    howToPlayToggle: '遊び方・操作方法',
+    howToPlayHide: '▲ 説明を閉じる',
+    resetInstructionsBtn: '操作ガイドを再表示 (2回)',
+    instructionsResetToast: 'ガイドをリセットしました！次の2回表示されます。',
+    shieldPowerupName: '無敵シールド',
+    shieldActiveBadge: 'シールド待機中 (1回防御)',
+    shieldSavedAlert: 'シールドが激突を防ぎました！',
+    shieldDesc: '浮遊シールドを獲得すると、1回の衝突を安全に防ぐことができます！',
+  },
+};
