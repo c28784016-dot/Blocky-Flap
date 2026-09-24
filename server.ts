@@ -51,10 +51,16 @@ async function startServer() {
 
   // Digital Asset Links for Android TWA (removes URL bar / "link sa taas ng app")
   const serveAssetLinks = (req: express.Request, res: express.Response) => {
-    const assetlinksPath = path.join(process.cwd(), 'public/.well-known/assetlinks.json');
-    if (fs.existsSync(assetlinksPath)) {
+    const paths = [
+      path.join(process.cwd(), 'public/.well-known/assetlinks.json'),
+      path.join(process.cwd(), 'dist/.well-known/assetlinks.json'),
+      path.join(process.cwd(), 'public/assetlinks.json'),
+    ];
+    const assetlinksPath = paths.find((p) => fs.existsSync(p));
+    if (assetlinksPath) {
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
       res.sendFile(assetlinksPath);
     } else {
       res.status(404).json({ error: 'assetlinks.json not found' });

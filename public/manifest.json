@@ -5,10 +5,11 @@
   "description": "Retro-neon arcade game fusing Flappy Bird mechanics with rotating Tetris obstacles and power-ups.",
   "start_url": "/",
   "scope": "/",
-  "display": "standalone",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
   "orientation": "portrait",
   "background_color": "#060810",
-  "theme_color": "#00f0ff",
+  "theme_color": "#060810",
   "categories": ["games", "arcade"],
   "icons": [
     {
