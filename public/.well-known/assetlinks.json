@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.blocky_flap.twa",
+      "sha256_cert_fingerprints": [
+        "DE:44:C4:19:B7:48:64:6E:D7:6D:AF:F0:60:D4:5C:4E:1E:D9:F5:80:19:54:FA:EF:7E:88:88:AF:72:B9:2A:0A"
+      ]
+    }
+  }
+]

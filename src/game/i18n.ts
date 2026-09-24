@@ -98,6 +98,8 @@ export interface Translations {
   shieldActiveBadge: string;
   shieldSavedAlert: string;
   shieldDesc: string;
+  chooseBlockTitle: string;
+  blockAdaptive: string;
 }
 
 export const LANGUAGE_OPTIONS: { id: Language; name: string; code: string; flag: string }[] = [
@@ -205,6 +207,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     shieldActiveBadge: 'SHIELD READY (1 HIT)',
     shieldSavedAlert: 'SHIELD SAVED YOU!',
     shieldDesc: 'Collect floating shields to safely absorb 1 collision without crashing!',
+    chooseBlockTitle: 'CHOOSE BLOCK',
+    blockAdaptive: 'Adaptive Level Morph',
   },
   tl: {
     gameTitle: 'BLOCKY FLAP',
@@ -303,6 +307,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     shieldActiveBadge: 'HANDANG SHIELD (1 HIT)',
     shieldSavedAlert: 'INILIGTAS KA NG SHIELD!',
     shieldDesc: 'Kumuha ng lumulutang na shield para ligtas na makalagpas sa 1 balakid!',
+    chooseBlockTitle: 'PUMILI NG BLOCK',
+    blockAdaptive: 'Adaptive Level Morph',
   },
   es: {
     gameTitle: 'BLOCKY FLAP',
@@ -401,6 +407,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     shieldActiveBadge: 'ESCUDO ACTIVO (1 GOLPE)',
     shieldSavedAlert: '¡EL ESCUDO TE SALVÓ!',
     shieldDesc: '¡Recoge escudos flotantes para absorber 1 choque sin estrellarte!',
+    chooseBlockTitle: 'ELEGIR BLOQUE',
+    blockAdaptive: 'Morph Adaptativo',
   },
   ja: {
     gameTitle: 'BLOCKY FLAP',
@@ -499,5 +507,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     shieldActiveBadge: 'シールド待機中 (1回防御)',
     shieldSavedAlert: 'シールドが激突を防ぎました！',
     shieldDesc: '浮遊シールドを獲得すると、1回の衝突を安全に防ぐことができます！',
+    chooseBlockTitle: 'ブロック選択',
+    blockAdaptive: 'レベル変化 (適応型)',
   },
 };

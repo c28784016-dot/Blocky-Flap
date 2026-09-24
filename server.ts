@@ -49,6 +49,34 @@ async function startServer() {
     res.json({ status: 'ok' });
   });
 
+  // Digital Asset Links for Android TWA (removes URL bar / "link sa taas ng app")
+  const serveAssetLinks = (req: express.Request, res: express.Response) => {
+    const assetlinksPath = path.join(process.cwd(), 'public/.well-known/assetlinks.json');
+    if (fs.existsSync(assetlinksPath)) {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.sendFile(assetlinksPath);
+    } else {
+      res.status(404).json({ error: 'assetlinks.json not found' });
+    }
+  };
+
+  app.get('/.well-known/assetlinks.json', serveAssetLinks);
+  app.get('/assetlinks.json', serveAssetLinks);
+
+  // Allow updating assetlinks if needed
+  app.post('/api/assetlinks', (req, res) => {
+    try {
+      const data = req.body;
+      const assetlinksPath = path.join(process.cwd(), 'public/.well-known/assetlinks.json');
+      fs.writeFileSync(assetlinksPath, JSON.stringify(data, null, 2), 'utf-8');
+      res.json({ success: true, message: 'assetlinks.json updated successfully' });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Server error';
+      res.status(500).json({ success: false, error: msg });
+    }
+  });
+
   // GET Global Top 5 High Scores
   app.get('/api/leaderboard', (req, res) => {
     const list = getStoredLeaderboard()

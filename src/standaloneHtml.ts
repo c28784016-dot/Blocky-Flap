@@ -860,11 +860,18 @@ export const STANDALONE_HTML_CODE = `<!DOCTYPE html>
     }
 
     function getShapeForScore(s, prev) {
-      if (s === 0) return 'O';
-      if (s === 1) return 'I';
-      if (s === 2) return 'T';
-      const choices = SHAPE_KEYS.filter(k => k !== prev);
-      return choices[Math.floor(Math.random() * choices.length)];
+      if (s < 3) return 'O';
+      if (s < 7) return 'I';
+      if (s < 12) return 'T';
+      if (s < 18) return 'L';
+      if (s < 25) return 'J';
+      if (s < 33) return 'S';
+      if (s < 42) return 'Z';
+      if (s % 4 === 0 && prev) {
+        const choices = SHAPE_KEYS.filter(k => k !== prev);
+        return choices[Math.floor(Math.random() * choices.length)];
+      }
+      return prev || 'T';
     }
 
     // --- GAME ENGINE SETUP ---
@@ -1029,15 +1036,12 @@ export const STANDALONE_HTML_CODE = `<!DOCTYPE html>
         gapY = Math.floor(Math.max(170, Math.min(470, prevY + shift)));
       }
 
-      const wallShape = getShapeForScore(tierScore, prevObs ? prevObs.shape : undefined);
+      // GUARANTEED SOLVABLE: Cutout shape always matches current player shape
+      const wallShape = player.shape || 'O';
       let targetRot = 0;
-      if (tierScore === 0) targetRot = 0;
-      else if (tierScore === 1) targetRot = Math.random() < 0.5 ? 0 : 1;
-      else {
-        if (wallShape === 'O') targetRot = 0;
-        else if (wallShape === 'I' || wallShape === 'S' || wallShape === 'Z') targetRot = Math.random() < 0.5 ? 0 : 1;
-        else targetRot = Math.floor(Math.random() * 4);
-      }
+      if (wallShape === 'O') targetRot = 0;
+      else if (wallShape === 'I' || wallShape === 'S' || wallShape === 'Z') targetRot = Math.random() < 0.5 ? 0 : 1;
+      else targetRot = Math.floor(Math.random() * 4);
 
       obstacles.push({
         x: xPos,
@@ -1202,10 +1206,14 @@ export const STANDALONE_HTML_CODE = `<!DOCTYPE html>
           const obs = obstacles[i];
           obs.x -= speed;
 
+          // Guaranteed Solvable: Cutout shape is ALWAYS unconditionally the player's EXACT current shape!
+          obs.shape = player.shape;
+
           const inWallX = (player.x + 14 >= obs.x && player.x - 14 <= obs.x + obs.width);
           if (inWallX && morphGrace <= 0 && !obs.passed) {
-            const rotationMatch = isRotationMatching(obs.shape, player.rotation, obs.targetRotation);
-            if (!rotationMatch) {
+            const isRotationMatch = isRotationMatching(player.shape, player.rotation, obs.targetRotation);
+            const isMatched = isRotationMatch;
+            if (!isMatched) {
               triggerGameOver('deathWrongRotation');
               return;
             }
@@ -1226,18 +1234,30 @@ export const STANDALONE_HTML_CODE = `<!DOCTYPE html>
 
             morphGrace = 45;
 
-            const upcoming = obstacles.find(o => !o.passed);
-            const nextShape = upcoming ? upcoming.shape : getShapeForScore(score, player.shape);
-            player.shape = nextShape;
-            player.rotation = 0;
+            const nextShape = getShapeForScore(score, player.shape);
+            const didMorph = nextShape !== player.shape;
+            if (didMorph) {
+              player.shape = nextShape;
+              player.rotation = 0;
+            }
+
+            // CRITICAL GUARANTEE: Synchronize all upcoming unpassed obstacles to player's shape
+            obstacles.forEach(o => {
+              if (!o.passed) {
+                o.shape = player.shape;
+                if (player.shape === 'O') o.targetRotation = 0;
+                else if (player.shape === 'I' || player.shape === 'S' || player.shape === 'Z') o.targetRotation = Math.random() < 0.5 ? 0 : 1;
+                else o.targetRotation = Math.floor(Math.random() * 4);
+              }
+            });
 
             const t = TRANSLATIONS[currentLang];
             floatingTexts.push({
               text: t.pointScored,
-              subtext: t.morphedTo + SHAPES[nextShape].name,
+              subtext: didMorph ? (t.morphedTo + SHAPES[nextShape].name) : SHAPES[player.shape].name,
               x: player.x + 15,
               y: player.y - 25,
-              color: SHAPES[nextShape].color,
+              color: SHAPES[player.shape].color,
               life: 1
             });
 
@@ -1297,21 +1317,96 @@ export const STANDALONE_HTML_CODE = `<!DOCTYPE html>
     }
 
     function drawBackgroundGrid() {
-      ctx.strokeStyle = 'rgba(0, 240, 255, 0.05)';
+      const horizonY = 410;
+      const vpX = WIDTH / 2;
+      const vpY = horizonY;
+
+      // Layer A: Upper Atmosphere - Gentle Floating Neon Dust Particles
+      ctx.save();
+      const dustCount = 28;
+      for (let i = 0; i < dustCount; i++) {
+        const baseX = (i * 97 + 23) % WIDTH;
+        const baseY = (i * 53 + 17) % (horizonY + 25);
+        const dustSpeed = 0.14 + (i % 4) * 0.06;
+        const xPos = ((baseX - (frames * dustSpeed * 1.5)) % WIDTH + WIDTH) % WIDTH;
+        const yPos = baseY + Math.sin((frames * 0.032) + i * 1.3) * 6;
+        const size = 0.9 + (i % 3) * 0.65;
+        const alpha = 0.14 + 0.05 * Math.sin((frames + i * 18) * 0.04);
+
+        ctx.fillStyle = (i % 2 === 0) ? '#00f0ff' : '#ec4899';
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(xPos, yPos, size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Layer B: Subtle Synthwave Horizon Haze & Ambient Glow
+      ctx.save();
+      const horizonGrad = ctx.createLinearGradient(0, horizonY - 45, 0, horizonY + 30);
+      horizonGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      horizonGrad.addColorStop(0.55, '#00f0ff');
+      horizonGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = horizonGrad;
+      ctx.globalAlpha = 0.16;
+      ctx.fillRect(0, horizonY - 45, WIDTH, 75);
+
+      ctx.strokeStyle = '#00f0ff';
+      ctx.globalAlpha = 0.18;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, horizonY);
+      ctx.lineTo(WIDTH, horizonY);
+      ctx.stroke();
+      ctx.restore();
+
+      // Layer C: Synthwave 3D Perspective Ground Grid (Bottom Region)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, horizonY, WIDTH, HEIGHT - horizonY);
+      ctx.clip();
+
+      const floorBgGrad = ctx.createLinearGradient(0, horizonY, 0, HEIGHT);
+      floorBgGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      floorBgGrad.addColorStop(1, '#00f0ff');
+      ctx.fillStyle = floorBgGrad;
+      ctx.globalAlpha = 0.06;
+      ctx.fillRect(0, horizonY, WIDTH, HEIGHT - horizonY);
+
+      // C1. Converging Perspective Vertical Rays
+      const raySpacing = 28;
+      const rayExtent = 180;
+      ctx.strokeStyle = '#00f0ff';
+      ctx.globalAlpha = 0.16;
       ctx.lineWidth = 1;
-      const gridOffset = (frames * (speed * 0.5)) % 40;
-      for (let x = -gridOffset; x < WIDTH; x += 40) {
+      for (let bx = -rayExtent; bx <= WIDTH + rayExtent; bx += raySpacing) {
         ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, HEIGHT);
+        ctx.moveTo(vpX, vpY);
+        ctx.lineTo(bx, HEIGHT);
         ctx.stroke();
       }
-      for (let y = 0; y < HEIGHT; y += 40) {
+
+      // C2. Moving Perspective Horizontal Lines
+      const floorHeight = HEIGHT - horizonY;
+      const depthCycle = ((frames * speed * 0.035) % 1.0);
+      const numLines = 10;
+      for (let k = 1; k <= numLines; k++) {
+        const norm = (k - 1 + depthCycle) / numLines;
+        if (norm <= 0.02) continue;
+        const t = Math.pow(norm, 2.25);
+        const lineY = horizonY + t * floorHeight;
+
+        const lineAlpha = 0.14 + t * 0.055;
+        ctx.strokeStyle = '#00f0ff';
+        ctx.globalAlpha = lineAlpha;
+        ctx.lineWidth = 1.0 + t * 0.8;
+
         ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(WIDTH, y);
+        ctx.moveTo(0, lineY);
+        ctx.lineTo(WIDTH, lineY);
         ctx.stroke();
       }
+      ctx.restore();
     }
 
     const WALL_BRICK_SIZE = 22;
@@ -1394,10 +1489,14 @@ export const STANDALONE_HTML_CODE = `<!DOCTYPE html>
     function drawObstacles() {
       const t = TRANSLATIONS[currentLang];
       obstacles.forEach(obs => {
-        const isMatched = isRotationMatching(obs.shape, player.rotation, obs.targetRotation);
+        // Enforce: Cutout shape is ALWAYS the player block's exact current shape!
+        obs.shape = player.shape;
+
+        const isRotationMatch = isRotationMatching(player.shape, player.rotation, obs.targetRotation);
+        const isMatched = isRotationMatch;
         const gapTop = obs.gapY - 62;
         const gapBottom = obs.gapY + 62;
-        const glowColor = isMatched ? 'rgba(16, 185, 129, 0.6)' : 'rgba(244, 63, 94, 0.45)';
+        const glowColor = isMatched ? 'rgba(16, 185, 129, 0.6)' : 'rgba(244, 63, 94, 0.55)';
 
         // A. Neon Glow Outline
         ctx.save();
@@ -1449,9 +1548,10 @@ export const STANDALONE_HTML_CODE = `<!DOCTYPE html>
         ctx.fillRect(obs.x, gapBottom, obs.width, 4);
         ctx.restore();
 
-        // E. Gap Cutout Aura & Silhouette
-        const targetPiece = SHAPES[obs.shape];
-        const rotCoords = targetPiece.rotations[obs.targetRotation];
+        // E. Gap Cutout Aura & Silhouette (Cutout ALWAYS renders player's exact shape)
+        const targetPiece = SHAPES[player.shape];
+        const rotIndex = (obs.targetRotation % targetPiece.rotations.length + targetPiece.rotations.length) % targetPiece.rotations.length;
+        const rotCoords = targetPiece.rotations[rotIndex];
         const centerX = obs.x + obs.width / 2;
         const centerY = obs.gapY;
 

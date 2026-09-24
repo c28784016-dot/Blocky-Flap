@@ -24,7 +24,7 @@ import {
   isRotationMatching,
   getRandomRotation,
 } from './tetrisData';
-import { Language, TRANSLATIONS, LANGUAGE_OPTIONS } from './i18n';
+import { Language, Translations, TRANSLATIONS, LANGUAGE_OPTIONS } from './i18n';
 import { NeonThemeId, NeonTheme, NEON_THEMES, THEME_OPTIONS } from './themes';
 import {
   getDailyLeaderboard,
@@ -71,25 +71,94 @@ interface FloatingText {
   life: number;
 }
 
-interface Obstacle {
+export interface Obstacle {
   x: number;
   width: number;
   gapY: number;
+  gapHalfHeight?: number;
+  baseGapY?: number;
+  oscAmp?: number;
+  oscSpeed?: number;
+  oscPhase?: number;
   shape: TetrominoType;
   targetRotation: number;
   passed: boolean;
 }
 
-const OBSTACLE_SPACING = 360;
+const DEFAULT_OBSTACLE_SPACING = 370;
 const WALL_BRICK_SIZE = 22;
 
-function getShapeForScore(score: number, prevShape?: TetrominoType): TetrominoType {
-  if (score === 0) return 'O';
-  if (score === 1) return 'I';
-  if (score === 2) return 'T';
+function getObstacleSpacing(score: number): number {
+  if (score < 4) return 385;
+  if (score < 10) return 345;
+  if (score < 20) return 310;
+  if (score < 35) return 280;
+  if (score < 55) return 255;
+  return 235;
+}
 
-  const choices = SHAPE_KEYS.filter((k) => k !== prevShape);
-  return choices[Math.floor(Math.random() * choices.length)];
+function getGapHalfHeight(score: number): number {
+  if (score < 4) return 64;    // Gap height 128px (friendly intro)
+  if (score < 10) return 58;   // Gap height 116px
+  if (score < 20) return 52;   // Gap height 104px
+  if (score < 35) return 47;   // Gap height 94px
+  if (score < 55) return 43;   // Gap height 86px
+  return 39;                   // Gap height 78px (challenging precision)
+}
+
+function getSpeedForScore(score: number): number {
+  if (score <= 0) return 1.95;
+  // Dynamic smooth scaling:
+  // Starts at 1.95, reaches ~2.50 at 6, ~3.05 at 15, ~3.65 at 30, ~4.25 at 50, ~4.95 at 75+
+  const base = 1.95;
+  const growth = Math.min(3.35, Math.log10(1 + score * 0.48) * 1.82 + score * 0.019);
+  return parseFloat((base + growth).toFixed(2));
+}
+
+function getDifficultyTier(score: number): number {
+  if (score < 4) return 1;
+  if (score < 10) return 2;
+  if (score < 20) return 3;
+  if (score < 35) return 4;
+  if (score < 55) return 5;
+  if (score < 75) return 6;
+  return 7;
+}
+
+function getTierBadgeText(tier: number, t: Translations): { title: string; subtitle: string; color: string } {
+  switch (tier) {
+    case 2:
+      return { title: '⚡ LEVEL 2', subtitle: t.speedUpAlert || 'SPEED UP!', color: '#38bdf8' };
+    case 3:
+      return { title: '⚡ LEVEL 3', subtitle: 'TIGHTER GAPS!', color: '#34d399' };
+    case 4:
+      return { title: '🔥 LEVEL 4', subtitle: 'MOVING WALLS!', color: '#fbbf24' };
+    case 5:
+      return { title: '🔥 LEVEL 5', subtitle: 'HYPER FLAP!', color: '#f97316' };
+    case 6:
+      return { title: '💀 LEVEL 6', subtitle: 'EXTREME MODE!', color: '#ec4899' };
+    case 7:
+    default:
+      return { title: '👑 LEVEL 7', subtitle: 'MASTER CLASS!', color: '#a855f7' };
+  }
+}
+
+function getShapeForScore(score: number, prevShape?: TetrominoType, isLocked?: boolean): TetrominoType {
+  if (isLocked && prevShape) return prevShape;
+  if (score < 4) return 'O';
+  if (score < 8) return 'I';
+  if (score < 13) return 'T';
+  if (score < 19) return 'L';
+  if (score < 26) return 'J';
+  if (score < 34) return 'S';
+  if (score < 43) return 'Z';
+  // After score 43, morph to a fresh shape every 4 gates cleared
+  if (score % 4 === 0 && prevShape) {
+    const pool: TetrominoType[] = ['T', 'L', 'J', 'S', 'Z', 'I', 'O'];
+    const choices = pool.filter((k) => k !== prevShape);
+    return choices[Math.floor(Math.random() * choices.length)];
+  }
+  return prevShape || 'T';
 }
 
 function drawRoundedRect(
@@ -132,14 +201,32 @@ function draw3DTetrisBrick(
   const bevel = 3;
   const alt = (rowIdx + colIdx) % 2 === 0;
 
-  const pal = isMatched ? theme.wallMatched : theme.wallDefault;
-  const baseColor = alt ? pal.base : pal.baseAlt;
-  const topHighlight = pal.highlightTop;
-  const leftHighlight = pal.highlightLeft;
-  const bottomShadow = pal.shadowBottom;
-  const rightShadow = pal.shadowRight;
-  const innerFace = pal.innerFace;
-  const innerGlint = pal.innerGlint;
+  let baseColor: string;
+  let topHighlight: string;
+  let leftHighlight: string;
+  let bottomShadow: string;
+  let rightShadow: string;
+  let innerFace: string;
+  let innerGlint: string;
+
+  if (isMatched) {
+    baseColor = alt ? '#063821' : '#042a19';
+    topHighlight = 'rgba(52, 211, 153, 0.95)';
+    leftHighlight = 'rgba(52, 211, 153, 0.75)';
+    bottomShadow = '#021a0f';
+    rightShadow = '#010f09';
+    innerFace = '#0a4b2c';
+    innerGlint = 'rgba(52, 211, 153, 0.28)';
+  } else {
+    // Alert red bricks when unmatched
+    baseColor = alt ? '#380a0a' : '#270505';
+    topHighlight = 'rgba(244, 63, 94, 0.95)';
+    leftHighlight = 'rgba(244, 63, 94, 0.75)';
+    bottomShadow = '#1b0303';
+    rightShadow = '#100202';
+    innerFace = '#4c0d0d';
+    innerGlint = 'rgba(244, 63, 94, 0.28)';
+  }
 
   // 1. Base rectangle
   ctx.fillStyle = baseColor;
@@ -284,6 +371,9 @@ export function FlappyTetrisCanvas() {
   >('deathWall');
   const [isNewHigh, setIsNewHigh] = useState<boolean>(false);
   const [isSoundOn, setIsSoundOn] = useState<boolean>(sound.enabled);
+  const [selectedShape, setSelectedShape] = useState<TetrominoType | 'MORPH'>('MORPH');
+  const selectedShapeRef = useRef<TetrominoType | 'MORPH'>('MORPH');
+  selectedShapeRef.current = selectedShape;
   const [activeShape, setActiveShape] = useState<TetrominoType>('O');
   const [activeRot, setActiveRot] = useState<number>(0);
   const [isShaking, setIsShaking] = useState<boolean>(false);
@@ -515,23 +605,46 @@ export function FlappyTetrisCanvas() {
     setIsSoundOn(next);
   };
 
-  // Helper to spawn a new obstacle with controlled smooth gap positioning
+  // Helper to spawn a new obstacle with dynamic difficulty scaling
   const spawnObstacle = useCallback((xPos: number, tierScore: number) => {
     const eng = engineRef.current;
     const lastObs = eng.obstacles[eng.obstacles.length - 1];
-    const prevGapY = lastObs ? lastObs.gapY : 280;
+    const prevGapY = lastObs ? (lastObs.baseGapY || lastObs.gapY) : 280;
 
     let gapY: number;
-    if (tierScore < 3) {
+    if (tierScore < 4) {
       const shift = (Math.random() - 0.5) * 80;
-      gapY = Math.floor(Math.max(230, Math.min(390, prevGapY + shift)));
+      gapY = Math.floor(Math.max(220, Math.min(400, prevGapY + shift)));
     } else {
       const shift = (Math.random() - 0.5) * 140;
       gapY = Math.floor(Math.max(170, Math.min(470, prevGapY + shift)));
     }
 
-    const wallShape: TetrominoType = getShapeForScore(tierScore, lastObs ? lastObs.shape : undefined);
+    // GUARANTEED SOLVABLE WALL CUTOUT:
+    // Always inspect the current player's block shape! The wall cutout shape must ALWAYS
+    // match the player's current shape so that at least one rotation angle (0°, 90°, 180°, 270°)
+    // of the player block is 100% guaranteed to match and pass through.
+    const wallShape: TetrominoType = eng.player.shape || 'O';
     const targetRot = getRandomRotation(wallShape);
+    const gapHalfHeight = getGapHalfHeight(tierScore);
+    const spacing = getObstacleSpacing(tierScore);
+
+    // Dynamic moving walls (oscillation) at higher scores
+    let oscAmp = 0;
+    let oscSpeed = 0;
+    let oscPhase = 0;
+    if (tierScore >= 8) {
+      const oscChance = tierScore >= 40 ? 0.65 : tierScore >= 20 ? 0.50 : 0.35;
+      if (Math.random() < oscChance) {
+        oscAmp = tierScore >= 40
+          ? Math.floor(18 + Math.random() * 12)
+          : tierScore >= 20
+          ? Math.floor(12 + Math.random() * 8)
+          : Math.floor(8 + Math.random() * 6);
+        oscSpeed = tierScore >= 40 ? 0.055 : tierScore >= 20 ? 0.042 : 0.032;
+        oscPhase = Math.random() * Math.PI * 2;
+      }
+    }
 
     // Random chance (~28%) to spawn a floating Invincibility Shield power-up between obstacles
     // Spawns only if player does not currently hold a shield and no active shield is floating ahead
@@ -541,7 +654,7 @@ export function FlappyTetrisCanvas() {
       tierScore >= 1 &&
       Math.random() < 0.28
     ) {
-      const shieldX = xPos - OBSTACLE_SPACING * 0.45;
+      const shieldX = xPos - spacing * 0.45;
       const shieldY = Math.floor(180 + Math.random() * 280);
       eng.shieldPowerups.push({
         id: Date.now() + Math.random(),
@@ -557,9 +670,14 @@ export function FlappyTetrisCanvas() {
       x: xPos,
       width: 66,
       gapY,
+      baseGapY: gapY,
+      gapHalfHeight,
       shape: wallShape,
       targetRotation: targetRot,
       passed: false,
+      oscAmp,
+      oscSpeed,
+      oscPhase,
     });
   }, []);
 
@@ -766,7 +884,8 @@ export function FlappyTetrisCanvas() {
     eng.player.gravity = 0.19;
     eng.player.jump = -5.5;
 
-    const startShape: TetrominoType = 'O';
+    const chosenShape = selectedShapeRef.current;
+    const startShape: TetrominoType = chosenShape === 'MORPH' ? 'O' : chosenShape;
     eng.player.shape = startShape;
     eng.player.rotation = 0;
     eng.player.angle = 0;
@@ -831,7 +950,7 @@ export function FlappyTetrisCanvas() {
     }
 
     spawnObstacle(400 + 100, 0);
-    spawnObstacle(400 + 100 + OBSTACLE_SPACING, 1);
+    spawnObstacle(400 + 100 + getObstacleSpacing(0), 1);
   }, [spawnObstacle]);
 
   // Main game loop in canvas
@@ -937,11 +1056,12 @@ export function FlappyTetrisCanvas() {
           triggerGameOver('deathGround');
         }
 
-        // Spawn obstacles
+        // Spawn obstacles with adaptive spacing
         const lastObs = eng.obstacles[eng.obstacles.length - 1];
         if (!lastObs || lastObs.x <= WIDTH + 40) {
-          const spawnX = lastObs ? lastObs.x + OBSTACLE_SPACING : WIDTH + 100;
           const projectedScore = eng.score + eng.obstacles.filter((o) => !o.passed).length;
+          const spacing = getObstacleSpacing(projectedScore);
+          const spawnX = lastObs ? lastObs.x + spacing : WIDTH + 100;
           spawnObstacle(spawnX, projectedScore);
         }
 
@@ -1019,22 +1139,33 @@ export function FlappyTetrisCanvas() {
           const obs = eng.obstacles[i];
           obs.x -= eng.speed;
 
+          // Vertical oscillation for moving walls at higher difficulty
+          if (obs.oscAmp && obs.oscAmp > 0 && obs.baseGapY !== undefined) {
+            obs.gapY = obs.baseGapY + Math.sin(eng.frames * (obs.oscSpeed || 0.04) + (obs.oscPhase || 0)) * obs.oscAmp;
+          }
+
+          // Guaranteed Solvable: Cutout shape is ALWAYS unconditionally the player's EXACT current shape!
+          // Bawal maglabas ng butas para sa ibang hugis ng block.
+          obs.shape = eng.player.shape;
+
           const inWallX = eng.player.x + 14 >= obs.x && eng.player.x - 14 <= obs.x + obs.width;
           if (inWallX && eng.gameState === 'PLAYING') {
             if (eng.morphGrace <= 0 && !obs.passed) {
-              const rotMatch = isRotationMatching(obs.shape, eng.player.rotation, obs.targetRotation);
+              const isRotationMatch = isRotationMatching(eng.player.shape, eng.player.rotation, obs.targetRotation);
+              const isMatched = isRotationMatch;
+              const gapHalf = obs.gapHalfHeight || 58;
               const yDist = Math.abs(eng.player.y - obs.gapY);
-              const isColliding = !rotMatch || yDist > 44;
+              const isHittingBricks = yDist > (gapHalf - 14);
 
-              if (isColliding) {
+              if (!isMatched) {
+                // RED WALL COLLISION (Maling rotation o block - Pula ang pader)
                 if (eng.shieldActive) {
-                  // INVINCIBILITY SHIELD ABSORBS OBSTACLE IMPACT SAFELY!
                   eng.shieldActive = false;
                   eng.shieldTimer = 0;
                   setIsShieldActive(false);
                   setShieldRemainingPct(0);
                   obs.passed = true;
-                  eng.morphGrace = 45; // Invincibility frames to cleanly clear the obstacle
+                  eng.morphGrace = 45; // Invincibility frames
 
                   sound.playShieldBreak();
                   eng.whiteFlash = 0.42;
@@ -1049,7 +1180,6 @@ export function FlappyTetrisCanvas() {
                     life: 1.8,
                   });
 
-                  // Dramatic crystalline forcefield shatter particle explosion
                   for (let k = 0; k < 36; k++) {
                     const rad = Math.random() * Math.PI * 2;
                     const spd = 2.5 + Math.random() * 5.0;
@@ -1066,14 +1196,50 @@ export function FlappyTetrisCanvas() {
                     });
                   }
                 } else {
-                  if (!rotMatch) {
-                    triggerGameOver('deathWrongRotation');
-                    break;
+                  triggerGameOver('deathWrongRotation');
+                  break;
+                }
+              } else if (isHittingBricks) {
+                // GREEN WALL COLLISION (Tumugma ang rotation, ngunit sumalpok sa solidong pader)
+                if (eng.shieldActive) {
+                  eng.shieldActive = false;
+                  eng.shieldTimer = 0;
+                  setIsShieldActive(false);
+                  setShieldRemainingPct(0);
+                  obs.passed = true;
+                  eng.morphGrace = 45;
+
+                  sound.playShieldBreak();
+                  eng.whiteFlash = 0.42;
+                  eng.screenShake = 14;
+
+                  eng.floatingTexts.push({
+                    text: `🛡️ ${currentT.shieldSavedAlert}`,
+                    subtext: currentT.shieldPowerupName,
+                    x: eng.player.x - 20,
+                    y: eng.player.y - 30,
+                    color: '#38bdf8',
+                    life: 1.8,
+                  });
+
+                  for (let k = 0; k < 36; k++) {
+                    const rad = Math.random() * Math.PI * 2;
+                    const spd = 2.5 + Math.random() * 5.0;
+                    eng.particles.push({
+                      x: eng.player.x,
+                      y: eng.player.y,
+                      vx: Math.cos(rad) * spd,
+                      vy: Math.sin(rad) * spd,
+                      life: 1.2,
+                      decay: 0.03,
+                      color: Math.random() > 0.5 ? '#e0f2fe' : '#38bdf8',
+                      size: 2.5 + Math.random() * 3.5,
+                      type: 'spark',
+                    });
                   }
-                  if (yDist > 44) {
-                    triggerGameOver('deathWall');
-                    break;
-                  }
+                } else {
+                  triggerGameOver('deathWall');
+                  break;
                 }
               }
             }
@@ -1134,52 +1300,65 @@ export function FlappyTetrisCanvas() {
               return res.next;
             });
 
-            // Dynamic Difficulty System: Adaptive speed scaling based on player score
-            const newSpeed = parseFloat(
-              (1.95 + Math.min(1.45, Math.floor(eng.score / 4) * 0.22 + (eng.score % 4) * 0.035)).toFixed(2)
-            );
+            // Dynamic Difficulty System: Progressive speed scaling based on player score
+            const newSpeed = getSpeedForScore(eng.score);
             eng.speed = newSpeed;
             setCurrentSpeed(newSpeed);
 
-            // Speed tier milestone alerts (Tier 1: 0-4, Tier 2: 5-9, Tier 3: 10-14, Tier 4: 15-19, Tier 5: 20+)
-            const newSpeedTier = Math.floor(eng.score / 5) + 1;
-            if (newSpeedTier > (eng.speedTier || 1)) {
-              eng.speedTier = newSpeedTier;
+            // Dynamic Difficulty Tier milestone announcements
+            const newDifficultyTier = getDifficultyTier(eng.score);
+            if (newDifficultyTier > (eng.speedTier || 1)) {
+              eng.speedTier = newDifficultyTier;
               sound.playSpeedUp();
+              const badge = getTierBadgeText(newDifficultyTier, currentT);
               eng.floatingTexts.push({
-                text: `⚡ ${currentT.speedUpAlert} (LVL ${newSpeedTier})`,
-                subtext: `${newSpeed.toFixed(1)}x ${currentT.speedLevel}`,
+                text: badge.title,
+                subtext: `${newSpeed.toFixed(1)}x - ${badge.subtitle}`,
                 x: 100,
                 y: 130,
-                color: '#38bdf8',
-                life: 1.6,
+                color: badge.color,
+                life: 1.8,
               });
             }
 
             eng.morphGrace = 45;
 
-            const upcomingObs = eng.obstacles.find((o) => !o.passed);
-            const nextShape = upcomingObs
-              ? upcomingObs.shape
-              : getShapeForScore(eng.score, eng.player.shape);
+            // Guaranteed Solvable: Determine progressive shape evolution based on player score
+            const isLocked = selectedShapeRef.current !== 'MORPH';
+            const nextShape = getShapeForScore(eng.score, eng.player.shape, isLocked);
+            const didMorph = nextShape !== eng.player.shape;
 
-            eng.player.shape = nextShape;
-            eng.player.rotation = 0;
-            setActiveShape(nextShape);
-            setActiveRot(0);
+            if (didMorph) {
+              eng.player.shape = nextShape;
+              eng.player.rotation = 0;
+              setActiveShape(nextShape);
+              setActiveRot(0);
+              sound.playSpeedUp();
+            }
+
+            // CRITICAL GUARANTEE: Synchronize all upcoming unpassed obstacles so their cutouts match the player's shape!
+            // Ensures any wall approaching or queued ahead has at least one valid rotation matching the player's block.
+            eng.obstacles.forEach((o) => {
+              if (!o.passed) {
+                o.shape = eng.player.shape;
+                o.targetRotation = getRandomRotation(eng.player.shape);
+              }
+            });
 
             // Dynamic floating text displaying points and combo
             const mainText = multiplier >= 2
               ? `+${pointsGained} (${multiplier}x ${currentT.comboText}!)`
               : currentT.pointScored;
-            const subText = `${currentT.morphedTo}${TETROMINOES[nextShape].name}`;
+            const subText = didMorph
+              ? `${currentT.morphedTo}${TETROMINOES[nextShape].name}`
+              : `${TETROMINOES[eng.player.shape].name}`;
 
             eng.floatingTexts.push({
               text: mainText,
               subtext: subText,
               x: eng.player.x + 15,
               y: eng.player.y - 25,
-              color: multiplier >= 3 ? '#fbbf24' : TETROMINOES[nextShape].color,
+              color: multiplier >= 3 ? '#fbbf24' : TETROMINOES[eng.player.shape].color,
               life: 1.2,
             });
 
@@ -1233,21 +1412,27 @@ export function FlappyTetrisCanvas() {
 
       ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
-      // 1. DYNAMIC PARALLAX NEON BACKGROUND SYSTEM
-      // Layer A: Distant Floating Cyber Dust / Ambient Starfield (Slowest Parallax)
-      ctx.save();
-      const dustCount = 24;
-      for (let i = 0; i < dustCount; i++) {
-        const baseX = (i * 73 + 19) % WIDTH;
-        const baseY = (i * 139 + 37) % HEIGHT;
-        const dustSpeed = 0.12 + (i % 4) * 0.05;
-        // Moving right to left smoothly
-        const xPos = ((baseX - (eng.bgScrollDust * dustSpeed * 2.2)) % WIDTH + WIDTH) % WIDTH;
-        const yPos = baseY;
-        const size = 1.0 + (i % 3) * 0.6;
-        const alpha = 0.12 + 0.07 * Math.sin((eng.frames + i * 20) * 0.05);
+      // 1. SYNTHWAVE 3D PERSPECTIVE SYSTEM & FLOATING NEON DUST PARTICLES
+      const horizonY = 410; // Horizon line for bottom 3D perspective floor
+      const vpX = WIDTH / 2; // Center vanishing point
+      const vpY = horizonY;
 
-        ctx.fillStyle = activeTheme.primaryGlow;
+      // Layer A: Upper Atmosphere - Gentle Floating Neon Dust Particles
+      ctx.save();
+      const dustCount = 32;
+      for (let i = 0; i < dustCount; i++) {
+        const baseX = (i * 97 + 23) % WIDTH;
+        const baseY = (i * 53 + 17) % (horizonY + 25);
+        const dustSpeed = 0.14 + (i % 4) * 0.06;
+        // Smooth horizontal drift with parallax
+        const xPos = ((baseX - (eng.bgScrollDust * dustSpeed * 2.2)) % WIDTH + WIDTH) % WIDTH;
+        // Gentle floating vertical oscillation
+        const yPos = baseY + Math.sin((eng.frames * 0.032) + i * 1.3) * 6;
+        const size = 0.9 + (i % 3) * 0.65;
+        // Subtle 15% - 19% semi-transparent opacity
+        const alpha = 0.14 + 0.05 * Math.sin((eng.frames + i * 18) * 0.04);
+
+        ctx.fillStyle = (i % 2 === 0) ? activeTheme.primaryGlow : activeTheme.secondaryGlow;
         ctx.globalAlpha = alpha;
         ctx.beginPath();
         ctx.arc(xPos, yPos, size, 0, Math.PI * 2);
@@ -1255,72 +1440,96 @@ export function FlappyTetrisCanvas() {
       }
       ctx.restore();
 
-      // Layer B: Distant Background Grid (Deep 80px Cells - Parallax Speed 0.25x)
+      // Layer B: Subtle Synthwave Horizon Haze & Ambient Glow
       ctx.save();
+      const horizonGrad = ctx.createLinearGradient(0, horizonY - 45, 0, horizonY + 30);
+      horizonGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      horizonGrad.addColorStop(0.55, activeTheme.primaryGlow);
+      horizonGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = horizonGrad;
+      ctx.globalAlpha = 0.16; // 16% subtle opacity
+      ctx.fillRect(0, horizonY - 45, WIDTH, 75);
+
+      // Glowing horizon boundary line
       ctx.strokeStyle = activeTheme.primaryGlow;
-      ctx.globalAlpha = 0.035; // Very subtle deep atmospheric horizon
-      ctx.lineWidth = 1;
-      const farGridSize = 80;
-      const farOffset = eng.bgScrollFar % farGridSize;
-      for (let x = -farOffset; x <= WIDTH + farGridSize; x += farGridSize) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, HEIGHT);
-        ctx.stroke();
-      }
-      for (let y = 0; y <= HEIGHT; y += farGridSize) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(WIDTH, y);
-        ctx.stroke();
-      }
+      ctx.globalAlpha = 0.18; // 18% opacity
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, horizonY);
+      ctx.lineTo(WIDTH, horizonY);
+      ctx.stroke();
       ctx.restore();
 
-      // Layer C: Primary Parallax Neon Grid (40px Cells - Parallax Speed 0.7x)
+      // Layer C: Synthwave 3D Perspective Ground Grid (Bottom Region)
       ctx.save();
-      ctx.strokeStyle = activeTheme.gridStroke;
+      ctx.beginPath();
+      ctx.rect(0, horizonY, WIDTH, HEIGHT - horizonY);
+      ctx.clip(); // Restrict perspective lines strictly to lower floor region
+
+      // Subtle floor tint gradient
+      const floorBgGrad = ctx.createLinearGradient(0, horizonY, 0, HEIGHT);
+      floorBgGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      floorBgGrad.addColorStop(1, activeTheme.primaryGlow);
+      ctx.fillStyle = floorBgGrad;
+      ctx.globalAlpha = 0.06;
+      ctx.fillRect(0, horizonY, WIDTH, HEIGHT - horizonY);
+
+      // C1. Converging Perspective Vertical Rays (Radiating from Vanishing Point)
+      const raySpacing = 28;
+      const rayExtent = 180;
+      ctx.strokeStyle = activeTheme.primaryGlow;
+      ctx.globalAlpha = 0.16; // 16% subtle semi-transparent opacity
       ctx.lineWidth = 1;
-      const nearGridSize = 40;
-      const nearOffset = eng.bgScrollNear % nearGridSize;
-
-      // Vertical gridlines moving right-to-left with game momentum
-      for (let x = -nearOffset; x <= WIDTH + nearGridSize; x += nearGridSize) {
+      for (let bx = -rayExtent; bx <= WIDTH + rayExtent; bx += raySpacing) {
         ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, HEIGHT);
+        ctx.moveTo(vpX, vpY);
+        ctx.lineTo(bx, HEIGHT);
         ctx.stroke();
       }
 
-      // Horizontal gridlines
-      for (let y = 0; y <= HEIGHT; y += nearGridSize) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(WIDTH, y);
-        ctx.stroke();
-      }
+      // C2. Moving Perspective Horizontal Lines (Flowing forward toward viewer)
+      const floorHeight = HEIGHT - horizonY;
+      const depthCycle = (eng.bgScrollNear * 0.02) % 1.0;
+      const numLines = 10;
+      for (let k = 1; k <= numLines; k++) {
+        const norm = (k - 1 + depthCycle) / numLines;
+        if (norm <= 0.02) continue;
+        // Non-linear power curve for 3D perspective foreshortening
+        const t = Math.pow(norm, 2.25);
+        const lineY = horizonY + t * floorHeight;
 
-      // Layer D: Subtle Neon Crosshair Intersection Nodes
-      ctx.fillStyle = activeTheme.primaryGlow;
-      ctx.globalAlpha = 0.08;
-      for (let x = -nearOffset; x <= WIDTH + nearGridSize; x += nearGridSize) {
-        for (let y = 0; y <= HEIGHT; y += nearGridSize) {
-          ctx.fillRect(x - 1, y - 1, 2, 2);
-        }
+        // Subtle 15% to 19.5% opacity
+        const lineAlpha = 0.14 + t * 0.055;
+        ctx.strokeStyle = activeTheme.primaryGlow;
+        ctx.globalAlpha = lineAlpha;
+        ctx.lineWidth = 1.0 + t * 0.8;
+
+        ctx.beginPath();
+        ctx.moveTo(0, lineY);
+        ctx.lineTo(WIDTH, lineY);
+        ctx.stroke();
       }
       ctx.restore();
 
       // 2. OBSTACLES: SOLID 3D TETRIS BRICK WALLS
       eng.obstacles.forEach((obs) => {
-        const isMatched = isRotationMatching(obs.shape, eng.player.rotation, obs.targetRotation);
-        const gapTop = obs.gapY - 62;
-        const gapBottom = obs.gapY + 62;
+        // Enforce: Cutout shape is ALWAYS the player block's exact current shape!
+        // Bawal maglabas ng butas para sa ibang hugis ng block.
+        obs.shape = eng.player.shape;
+
+        // Green kapag match ang block o Tetris, Pula kapag hindi match
+        const isRotationMatch = isRotationMatching(eng.player.shape, eng.player.rotation, obs.targetRotation);
+        const isMatched = isRotationMatch;
+        const gapHalf = obs.gapHalfHeight || 58;
+        const gapTop = obs.gapY - gapHalf;
+        const gapBottom = obs.gapY + gapHalf;
         const glowColor = isMatched ? activeTheme.wallMatched.glow : activeTheme.wallWarning.glow;
         const borderColor = isMatched ? activeTheme.wallMatched.color : activeTheme.wallWarning.color;
         const laserCapColor = isMatched ? activeTheme.wallMatched.laserCap : activeTheme.wallWarning.laserCap;
 
         // A. Draw Outer Neon Glow Backing
         ctx.save();
-        ctx.shadowBlur = 16;
+        ctx.shadowBlur = isMatched ? 16 : 22;
         ctx.shadowColor = glowColor;
         ctx.strokeStyle = borderColor;
         ctx.lineWidth = 2;
@@ -1374,30 +1583,32 @@ export function FlappyTetrisCanvas() {
         ctx.restore();
 
         // E. Gap Aperture Center Target: Tetromino Cutout Blueprint & Guide Indicator
-        const targetPiece = TETROMINOES[obs.shape];
-        const rotCoords = targetPiece.rotations[obs.targetRotation];
+        // The cutout target blueprint ALWAYS renders the player's EXACT current shape with obs.targetRotation
+        const targetPiece = TETROMINOES[eng.player.shape];
+        const rotIndex = (obs.targetRotation % targetPiece.rotations.length + targetPiece.rotations.length) % targetPiece.rotations.length;
+        const rotCoords = targetPiece.rotations[rotIndex];
         const centerX = obs.x + obs.width / 2;
         const centerY = obs.gapY;
 
         ctx.save();
-        // Cutout background aura
-        ctx.fillStyle = isMatched ? activeTheme.wallMatched.glow : activeTheme.wallWarning.glow;
-        ctx.globalAlpha = isMatched ? 0.12 : 0.08;
+        // Cutout background aura (Green when matched, Red when unmatched)
+        ctx.fillStyle = glowColor;
+        ctx.globalAlpha = isMatched ? 0.14 : 0.10;
         ctx.fillRect(obs.x + 2, gapTop, obs.width - 4, gapBottom - gapTop);
         ctx.globalAlpha = 1.0;
 
-        // Target Tetromino 3D Blueprint Blocks inside cutout
+        // Target Tetromino 3D Blueprint Blocks inside cutout (Green Glowing Guide when matched, Red Guide when needing rotation)
         rotCoords.forEach((pt) => {
           const bx = centerX + pt.x * CELL_SIZE - CELL_SIZE / 2;
           const by = centerY + pt.y * CELL_SIZE - CELL_SIZE / 2;
 
-          ctx.shadowBlur = 12;
+          ctx.shadowBlur = isMatched ? 12 : 16;
           ctx.shadowColor = glowColor;
           ctx.strokeStyle = laserCapColor;
           ctx.lineWidth = 2;
 
           ctx.fillStyle = isMatched ? activeTheme.wallMatched.color : activeTheme.wallWarning.color;
-          ctx.globalAlpha = isMatched ? 0.28 : 0.22;
+          ctx.globalAlpha = isMatched ? 0.32 : 0.22;
           ctx.fillRect(bx, by, CELL_SIZE, CELL_SIZE);
           ctx.globalAlpha = 1.0;
           ctx.strokeRect(bx, by, CELL_SIZE, CELL_SIZE);
@@ -1407,7 +1618,7 @@ export function FlappyTetrisCanvas() {
           ctx.fillRect(bx + CELL_SIZE / 2 - 1, by + CELL_SIZE / 2 - 1, 2, 2);
         });
 
-        // F. Target Status Text Banner
+        // F. Target Status Text Banner: Green "✓ MATCHED!" vs Red "↻ ROTATE TO MATCH!"
         ctx.shadowBlur = 8;
         ctx.shadowColor = glowColor;
         ctx.font = 'bold 11px sans-serif';
@@ -2502,6 +2713,68 @@ export function FlappyTetrisCanvas() {
                 )}
               </div>
             )}
+          </div>
+
+          {/* Starting Tetromino Block Selector */}
+          <div className="w-full max-w-xs bg-slate-900/90 border border-slate-700/60 rounded-xl p-2 mb-2.5 shadow-md">
+            <div className="flex items-center justify-between mb-1.5 px-0.5">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
+                🧩 {t.chooseBlockTitle}
+              </span>
+              <span className="text-[9px] font-mono text-cyan-400 font-bold">
+                {selectedShape === 'MORPH' ? t.blockAdaptive : TETROMINOES[selectedShape].name}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-8 gap-1">
+              {/* Adaptive Morph option */}
+              <button
+                id="block-select-morph"
+                type="button"
+                onClick={() => setSelectedShape('MORPH')}
+                title={t.blockAdaptive}
+                className={`col-span-1 h-9 rounded-lg border flex flex-col items-center justify-center transition active:scale-95 ${
+                  selectedShape === 'MORPH'
+                    ? 'bg-cyan-500/25 border-cyan-400 shadow-[0_0_10px_rgba(6,182,212,0.5)] text-cyan-200'
+                    : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-600'
+                }`}
+              >
+                <span className="text-xs">🔄</span>
+                <span className="text-[7px] font-bold uppercase tracking-tight">Auto</span>
+              </button>
+
+              {/* 7 Tetromino types: O, I, T, L, J, S, Z */}
+              {(['O', 'I', 'T', 'L', 'J', 'S', 'Z'] as TetrominoType[]).map((shapeKey) => {
+                const isSelected = selectedShape === shapeKey;
+                const def = TETROMINOES[shapeKey];
+                return (
+                  <button
+                    key={shapeKey}
+                    id={`block-select-${shapeKey.toLowerCase()}`}
+                    type="button"
+                    onClick={() => setSelectedShape(shapeKey)}
+                    title={def.name}
+                    className={`col-span-1 h-9 rounded-lg border flex flex-col items-center justify-center transition active:scale-95 ${
+                      isSelected
+                        ? 'border-2 scale-105 shadow-md'
+                        : 'bg-slate-950/60 border-slate-800/80 hover:border-slate-600 opacity-75 hover:opacity-100'
+                    }`}
+                    style={{
+                      borderColor: isSelected ? def.color : undefined,
+                      backgroundColor: isSelected ? `${def.color}25` : undefined,
+                      boxShadow: isSelected ? `0 0 12px ${def.glowColor}` : undefined,
+                    }}
+                  >
+                    <span className="text-xs font-black font-mono" style={{ color: def.color }}>
+                      {shapeKey}
+                    </span>
+                    <span className="text-[6.5px] font-mono text-slate-400 uppercase">
+                      {shapeKey === 'O' ? 'Sq' : shapeKey}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="text-xs text-amber-300 mb-3 font-bold flex items-center gap-1.5">
