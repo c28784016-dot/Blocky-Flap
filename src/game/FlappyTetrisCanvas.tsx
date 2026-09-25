@@ -49,6 +49,7 @@ import {
 } from './missions';
 import { DailyMissionsModal } from './DailyMissionsModal';
 import { DailyMissionsCard } from './DailyMissionsCard';
+import { drawCyberpunkBackground } from './cyberpunkBackground';
 
 interface Particle {
   x: number;
@@ -582,6 +583,9 @@ export function FlappyTetrisCanvas() {
     bgScrollNear: 0,
     bgScrollFar: 0,
     bgScrollDust: 0,
+    bgScrollSkylineFar: 0,
+    bgScrollSkylineMid: 0,
+    bgScrollStreak: 0,
     whiteFlash: 0,
     displayedProgress: 0,
     highScoreFlashTriggered: false,
@@ -969,21 +973,28 @@ export function FlappyTetrisCanvas() {
       const currentT = TRANSLATIONS[langRef.current];
       const activeTheme = themeRef.current;
 
+      eng.frames++;
+
       // PHYSICS & GAME LOGIC UPDATE
       // Parallax background scrolling (moving right-to-left, scaling with game speed)
       if (eng.gameState === 'PLAYING') {
-        eng.bgScrollNear += eng.speed * 0.7;  // Foreground neon grid (40px)
-        eng.bgScrollFar += eng.speed * 0.25;  // Distant horizon grid (80px)
-        eng.bgScrollDust += eng.speed * 0.15; // Slow cyber dust starfield
+        eng.bgScrollNear += eng.speed * 0.7;        // Foreground perspective grid
+        eng.bgScrollFar += eng.speed * 0.25;
+        eng.bgScrollDust += eng.speed * 0.15;       // Slow cyber dust & pixel motes
+        eng.bgScrollSkylineMid += eng.speed * 0.20; // Mid-ground cyberpunk skyscrapers
+        eng.bgScrollSkylineFar += eng.speed * 0.08; // Distant megastructures
+        eng.bgScrollStreak += eng.speed * 1.8 + 1.2;// High-speed distant skyway traffic
       } else {
         // Subtle ambient drift in Start / Paused / GameOver screens
         eng.bgScrollNear += 0.35;
         eng.bgScrollFar += 0.12;
         eng.bgScrollDust += 0.08;
+        eng.bgScrollSkylineMid += 0.10;
+        eng.bgScrollSkylineFar += 0.04;
+        eng.bgScrollStreak += 1.4;
       }
 
       if (eng.gameState === 'PLAYING') {
-        eng.frames++;
 
         if (eng.screenShake > 0) eng.screenShake *= 0.93;
         if (eng.screenShake < 0.25) eng.screenShake = 0;
@@ -1412,104 +1423,8 @@ export function FlappyTetrisCanvas() {
 
       ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
-      // 1. SYNTHWAVE 3D PERSPECTIVE SYSTEM & FLOATING NEON DUST PARTICLES
-      const horizonY = 410; // Horizon line for bottom 3D perspective floor
-      const vpX = WIDTH / 2; // Center vanishing point
-      const vpY = horizonY;
-
-      // Layer A: Upper Atmosphere - Gentle Floating Neon Dust Particles
-      ctx.save();
-      const dustCount = 32;
-      for (let i = 0; i < dustCount; i++) {
-        const baseX = (i * 97 + 23) % WIDTH;
-        const baseY = (i * 53 + 17) % (horizonY + 25);
-        const dustSpeed = 0.14 + (i % 4) * 0.06;
-        // Smooth horizontal drift with parallax
-        const xPos = ((baseX - (eng.bgScrollDust * dustSpeed * 2.2)) % WIDTH + WIDTH) % WIDTH;
-        // Gentle floating vertical oscillation
-        const yPos = baseY + Math.sin((eng.frames * 0.032) + i * 1.3) * 6;
-        const size = 0.9 + (i % 3) * 0.65;
-        // Subtle 15% - 19% semi-transparent opacity
-        const alpha = 0.14 + 0.05 * Math.sin((eng.frames + i * 18) * 0.04);
-
-        ctx.fillStyle = (i % 2 === 0) ? activeTheme.primaryGlow : activeTheme.secondaryGlow;
-        ctx.globalAlpha = alpha;
-        ctx.beginPath();
-        ctx.arc(xPos, yPos, size, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-
-      // Layer B: Subtle Synthwave Horizon Haze & Ambient Glow
-      ctx.save();
-      const horizonGrad = ctx.createLinearGradient(0, horizonY - 45, 0, horizonY + 30);
-      horizonGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      horizonGrad.addColorStop(0.55, activeTheme.primaryGlow);
-      horizonGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = horizonGrad;
-      ctx.globalAlpha = 0.16; // 16% subtle opacity
-      ctx.fillRect(0, horizonY - 45, WIDTH, 75);
-
-      // Glowing horizon boundary line
-      ctx.strokeStyle = activeTheme.primaryGlow;
-      ctx.globalAlpha = 0.18; // 18% opacity
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(0, horizonY);
-      ctx.lineTo(WIDTH, horizonY);
-      ctx.stroke();
-      ctx.restore();
-
-      // Layer C: Synthwave 3D Perspective Ground Grid (Bottom Region)
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, horizonY, WIDTH, HEIGHT - horizonY);
-      ctx.clip(); // Restrict perspective lines strictly to lower floor region
-
-      // Subtle floor tint gradient
-      const floorBgGrad = ctx.createLinearGradient(0, horizonY, 0, HEIGHT);
-      floorBgGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      floorBgGrad.addColorStop(1, activeTheme.primaryGlow);
-      ctx.fillStyle = floorBgGrad;
-      ctx.globalAlpha = 0.06;
-      ctx.fillRect(0, horizonY, WIDTH, HEIGHT - horizonY);
-
-      // C1. Converging Perspective Vertical Rays (Radiating from Vanishing Point)
-      const raySpacing = 28;
-      const rayExtent = 180;
-      ctx.strokeStyle = activeTheme.primaryGlow;
-      ctx.globalAlpha = 0.16; // 16% subtle semi-transparent opacity
-      ctx.lineWidth = 1;
-      for (let bx = -rayExtent; bx <= WIDTH + rayExtent; bx += raySpacing) {
-        ctx.beginPath();
-        ctx.moveTo(vpX, vpY);
-        ctx.lineTo(bx, HEIGHT);
-        ctx.stroke();
-      }
-
-      // C2. Moving Perspective Horizontal Lines (Flowing forward toward viewer)
-      const floorHeight = HEIGHT - horizonY;
-      const depthCycle = (eng.bgScrollNear * 0.02) % 1.0;
-      const numLines = 10;
-      for (let k = 1; k <= numLines; k++) {
-        const norm = (k - 1 + depthCycle) / numLines;
-        if (norm <= 0.02) continue;
-        // Non-linear power curve for 3D perspective foreshortening
-        const t = Math.pow(norm, 2.25);
-        const lineY = horizonY + t * floorHeight;
-
-        // Subtle 15% to 19.5% opacity
-        const lineAlpha = 0.14 + t * 0.055;
-        ctx.strokeStyle = activeTheme.primaryGlow;
-        ctx.globalAlpha = lineAlpha;
-        ctx.lineWidth = 1.0 + t * 0.8;
-
-        ctx.beginPath();
-        ctx.moveTo(0, lineY);
-        ctx.lineTo(WIDTH, lineY);
-        ctx.stroke();
-      }
-      ctx.restore();
+      // 1. FUTURISTIC NEON CYBERPUNK ARCADE ENVIRONMENT
+      drawCyberpunkBackground(ctx, WIDTH, HEIGHT, eng, activeTheme);
 
       // 2. OBSTACLES: SOLID 3D TETRIS BRICK WALLS
       eng.obstacles.forEach((obs) => {
