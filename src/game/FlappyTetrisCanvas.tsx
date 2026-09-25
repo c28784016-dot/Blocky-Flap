@@ -1937,6 +1937,40 @@ export function FlappyTetrisCanvas() {
         ctx.restore();
       }
 
+      // 10. Pause UI / HUD elements rendered at the VERY END of the canvas render loop
+      // (Guaranteed on top of all pipes/walls, game elements, particles, and background)
+      if (eng.gameState === 'PAUSED') {
+        ctx.save();
+        // Dark backdrop scrim covering playfield
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+        const cx = WIDTH / 2;
+        const cy = HEIGHT / 2 - 45;
+
+        // Glowing golden neon pause ring
+        const ringPulse = 1 + 0.04 * Math.sin(eng.frames * 0.12);
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 18;
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 32 * ringPulse, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Pause Bars ||
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(cx - 10, cy - 13, 6, 26);
+        ctx.fillRect(cx + 4, cy - 13, 6, 26);
+
+        // Pause status text banner
+        ctx.font = '900 15px monospace';
+        ctx.fillStyle = '#fef08a';
+        ctx.textAlign = 'center';
+        ctx.fillText(currentT.pauseTitle || 'PAUSED', cx, cy + 50);
+        ctx.restore();
+      }
+
       animId = requestAnimationFrame(render);
     };
 
@@ -2075,12 +2109,12 @@ export function FlappyTetrisCanvas() {
       {/* Top HUD Bar */}
       <div
         id="game-hud-bar"
-        className="absolute top-3 left-0 w-full px-3 flex justify-between items-center z-10 pointer-events-none"
+        className="absolute top-3 left-0 w-full pl-3 pr-14 flex justify-between items-center z-10 pointer-events-none"
       >
-        <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+        <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto min-w-0 flex-shrink">
           {/* Score Badge */}
           <div
-            className="bg-slate-900/85 backdrop-blur border rounded-full px-2.5 py-1 font-extrabold text-xs sm:text-sm flex items-center gap-1 shadow-sm transition-all"
+            className="bg-slate-900/85 backdrop-blur border rounded-full px-2.5 py-1 font-extrabold text-xs sm:text-sm flex items-center gap-1 shadow-sm transition-all shrink-0"
             style={{
               borderColor: `${currentTheme.primaryGlow}66`,
               color: currentTheme.primaryGlow,
@@ -2091,7 +2125,7 @@ export function FlappyTetrisCanvas() {
             {currentCombo >= 2 && gameState === 'PLAYING' && (
               <span
                 id="hud-combo-badge"
-                className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-black tracking-wider animate-pulse flex items-center gap-0.5 border"
+                className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-black tracking-wider animate-pulse flex items-center gap-0.5 border shrink-0"
                 style={{
                   backgroundColor:
                     currentCombo >= 4
@@ -2120,7 +2154,7 @@ export function FlappyTetrisCanvas() {
           </div>
 
           {/* Current Block Shape & Angle Indicator */}
-          <div className="bg-slate-900/80 backdrop-blur border border-slate-700/60 rounded-full px-2 py-1 text-slate-200 font-semibold text-[11px] flex items-center gap-1">
+          <div className="bg-slate-900/80 backdrop-blur border border-slate-700/60 rounded-full px-2 py-1 text-slate-200 font-semibold text-[11px] flex items-center gap-1 shrink-0">
             <span
               className="inline-block w-2.5 h-2.5 rounded-sm"
               style={{ backgroundColor: TETROMINOES[activeShape].color }}
@@ -2133,7 +2167,7 @@ export function FlappyTetrisCanvas() {
           {gameState === 'PLAYING' && (
             <div
               id="hud-speed-badge"
-              className="bg-slate-900/80 backdrop-blur border border-sky-500/50 rounded-full px-2 py-0.5 text-sky-300 font-mono font-bold text-[10px] flex items-center gap-1 shadow-[0_0_8px_rgba(56,189,248,0.3)]"
+              className="bg-slate-900/80 backdrop-blur border border-sky-500/50 rounded-full px-2 py-0.5 text-sky-300 font-mono font-bold text-[10px] flex items-center gap-1 shadow-[0_0_8px_rgba(56,189,248,0.3)] shrink-0"
               title={`${t.speedLevel}: ${currentSpeed.toFixed(1)}x`}
             >
               <span className="text-sky-400">⚡</span>
@@ -2142,7 +2176,7 @@ export function FlappyTetrisCanvas() {
           )}
 
           {/* Unlocked Aesthetic Daily Badges */}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             {MISSION_DEFINITIONS.map((m) => {
               const isClaimed = missionsState.missions[m.id]?.claimed;
               if (!isClaimed) return null;
@@ -2166,9 +2200,9 @@ export function FlappyTetrisCanvas() {
           </div>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto">
+        <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto shrink-0">
           {/* Best Score */}
-          <div className="bg-slate-900/80 backdrop-blur border border-yellow-400/40 rounded-full px-2 py-1 text-yellow-400 font-bold text-xs flex items-center gap-1 shadow-[0_0_10px_rgba(255,215,0,0.25)]">
+          <div className="bg-slate-900/80 backdrop-blur border border-yellow-400/40 rounded-full px-2 py-1 text-yellow-400 font-bold text-xs flex items-center gap-1 shadow-[0_0_10px_rgba(255,215,0,0.25)] shrink-0">
             <span>🏆</span>
             <span className="hidden xs:inline">{t.hudBest}:</span>
             <span>{highScore}</span>
@@ -2180,7 +2214,7 @@ export function FlappyTetrisCanvas() {
             type="button"
             onClick={() => setIsMissionsOpen(true)}
             title={t.missionsTitle}
-            className="relative w-7 h-7 rounded-full bg-slate-900/80 border border-slate-700 hover:border-amber-400 flex items-center justify-center text-slate-300 hover:text-white transition text-xs shadow-sm hover:scale-105"
+            className="relative w-7 h-7 rounded-full bg-slate-900/80 border border-slate-700 hover:border-amber-400 flex items-center justify-center text-slate-300 hover:text-white transition text-xs shadow-sm hover:scale-105 shrink-0"
           >
             <span>🎯</span>
             {MISSION_DEFINITIONS.filter(
@@ -2202,7 +2236,7 @@ export function FlappyTetrisCanvas() {
             type="button"
             onClick={toggleSound}
             title={isSoundOn ? t.soundOn : t.soundOff}
-            className="w-7 h-7 rounded-full bg-slate-900/80 border border-slate-700 flex items-center justify-center text-slate-200 hover:text-white transition text-xs"
+            className="w-7 h-7 rounded-full bg-slate-900/80 border border-slate-700 flex items-center justify-center text-slate-200 hover:text-white transition text-xs shrink-0"
           >
             {isSoundOn ? '🔊' : '🔇'}
           </button>
@@ -2213,7 +2247,7 @@ export function FlappyTetrisCanvas() {
             type="button"
             onClick={() => setIsSettingsOpen(true)}
             title={t.settingsTitle}
-            className="w-7 h-7 rounded-full bg-slate-900/80 border border-slate-700 hover:border-slate-500 flex items-center justify-center text-slate-300 hover:text-white transition text-xs shadow-sm hover:scale-105"
+            className="w-7 h-7 rounded-full bg-slate-900/80 border border-slate-700 hover:border-slate-500 flex items-center justify-center text-slate-300 hover:text-white transition text-xs shadow-sm hover:scale-105 shrink-0"
             style={{
               borderColor: `${currentTheme.primaryGlow}55`,
               color: currentTheme.primaryGlow,
@@ -2221,25 +2255,34 @@ export function FlappyTetrisCanvas() {
           >
             <Settings className="w-3.5 h-3.5" />
           </button>
-
-          {/* Pause Button (||) */}
-          {(gameState === 'PLAYING' || gameState === 'PAUSED') && (
-            <button
-              id="pause-toggle-btn"
-              type="button"
-              onClick={handleTogglePause}
-              title={t.pauseTooltip}
-              className={`w-7 h-7 rounded-full border flex items-center justify-center transition text-xs font-black shadow-sm ${
-                gameState === 'PAUSED'
-                  ? 'bg-yellow-500/20 border-yellow-400 text-yellow-300 shadow-[0_0_12px_rgba(250,204,21,0.5)]'
-                  : 'bg-slate-900/80 border-slate-700 text-slate-200 hover:text-white'
-              }`}
-            >
-              {gameState === 'PAUSED' ? '▶' : '⏸'}
-            </button>
-          )}
         </div>
       </div>
+
+      {/* Dedicated Permanent Pause Button (position: absolute; z-index: 9999) */}
+      {(gameState === 'PLAYING' || gameState === 'PAUSED') && (
+        <button
+          id="pause-toggle-btn"
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleTogglePause();
+          }}
+          title={t.pauseTooltip}
+          style={{
+            position: 'absolute',
+            top: '12px',
+            right: '12px',
+            zIndex: 9999,
+          }}
+          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full border flex items-center justify-center transition text-xs sm:text-sm font-black shadow-lg pointer-events-auto shrink-0 select-none ${
+            gameState === 'PAUSED'
+              ? 'bg-yellow-500/25 border-yellow-400 text-yellow-300 shadow-[0_0_15px_rgba(250,204,21,0.6)] scale-105 ring-2 ring-yellow-400/50'
+              : 'bg-slate-900/90 border-slate-700 hover:border-slate-500 text-slate-100 hover:text-white shadow-[0_0_10px_rgba(0,0,0,0.5)] active:scale-95'
+          }`}
+        >
+          {gameState === 'PAUSED' ? '▶' : '⏸'}
+        </button>
+      )}
 
       {/* Active Invincibility Shield HUD Indicator */}
       {gameState === 'PLAYING' && isShieldActive && (
