@@ -100,6 +100,9 @@ export interface Translations {
   shieldDesc: string;
   chooseBlockTitle: string;
   blockAdaptive: string;
+  legalLink: string;
+  privacyPolicy: string;
+  termsOfService: string;
 }
 
 export const LANGUAGE_OPTIONS: { id: Language; name: string; code: string; flag: string }[] = [
@@ -209,6 +212,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     shieldDesc: 'Collect floating shields to safely absorb 1 collision without crashing!',
     chooseBlockTitle: 'CHOOSE BLOCK',
     blockAdaptive: 'Adaptive Level Morph',
+    legalLink: 'Privacy & Terms',
+    privacyPolicy: 'Privacy Policy',
+    termsOfService: 'Terms & Conditions',
   },
   tl: {
     gameTitle: 'BLOCKY FLAP',
@@ -309,6 +315,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     shieldDesc: 'Kumuha ng lumulutang na shield para ligtas na makalagpas sa 1 balakid!',
     chooseBlockTitle: 'PUMILI NG BLOCK',
     blockAdaptive: 'Adaptive Level Morph',
+    legalLink: 'Privacy at Tuntunin',
+    privacyPolicy: 'Patakaran sa Privacy',
+    termsOfService: 'Mga Tuntunin at Kundisyon',
   },
   es: {
     gameTitle: 'BLOCKY FLAP',
@@ -409,6 +418,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     shieldDesc: '¡Recoge escudos flotantes para absorber 1 choque sin estrellarte!',
     chooseBlockTitle: 'ELEGIR BLOQUE',
     blockAdaptive: 'Morph Adaptativo',
+    legalLink: 'Privacidad y Términos',
+    privacyPolicy: 'Política de Privacidad',
+    termsOfService: 'Términos y Condiciones',
   },
   ja: {
     gameTitle: 'BLOCKY FLAP',
@@ -509,5 +521,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     shieldDesc: '浮遊シールドを獲得すると、1回の衝突を安全に防ぐことができます！',
     chooseBlockTitle: 'ブロック選択',
     blockAdaptive: 'レベル変化 (適応型)',
+    legalLink: '利用規約・プライバシー',
+    privacyPolicy: 'プライバシーポリシー',
+    termsOfService: '利用規約',
   },
 };

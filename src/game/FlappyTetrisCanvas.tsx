@@ -14,6 +14,7 @@ import {
   Home,
   BookOpen,
   Shield,
+  FileText,
 } from 'lucide-react';
 import { sound } from './audio';
 import {
@@ -49,6 +50,7 @@ import {
 } from './missions';
 import { DailyMissionsModal } from './DailyMissionsModal';
 import { DailyMissionsCard } from './DailyMissionsCard';
+import { LegalModal } from './LegalModal';
 import { drawCyberpunkBackground } from './cyberpunkBackground';
 
 interface Particle {
@@ -91,28 +93,27 @@ const WALL_BRICK_SIZE = 22;
 
 function getObstacleSpacing(score: number): number {
   if (score < 4) return 385;
-  if (score < 10) return 345;
-  if (score < 20) return 310;
-  if (score < 35) return 280;
-  if (score < 55) return 255;
-  return 235;
+  if (score < 10) return 355;
+  if (score < 20) return 330;
+  if (score < 35) return 310;
+  if (score < 55) return 295;
+  return 280;
 }
 
 function getGapHalfHeight(score: number): number {
-  if (score < 4) return 64;    // Gap height 128px (friendly intro)
-  if (score < 10) return 58;   // Gap height 116px
-  if (score < 20) return 52;   // Gap height 104px
-  if (score < 35) return 47;   // Gap height 94px
-  if (score < 55) return 43;   // Gap height 86px
-  return 39;                   // Gap height 78px (challenging precision)
+  if (score < 4) return 70;    // Gap height 140px (welcoming intro)
+  if (score < 10) return 65;   // Gap height 130px
+  if (score < 20) return 60;   // Gap height 120px
+  if (score < 35) return 56;   // Gap height 112px
+  if (score < 55) return 53;   // Gap height 106px
+  return 50;                   // Gap height 100px (tight & thrilling, yet 100% passable for all blocks)
 }
 
 function getSpeedForScore(score: number): number {
   if (score <= 0) return 1.95;
-  // Dynamic smooth scaling:
-  // Starts at 1.95, reaches ~2.50 at 6, ~3.05 at 15, ~3.65 at 30, ~4.25 at 50, ~4.95 at 75+
+  // Progressive speed scaling: gets faster as you pass more Tetris walls, capped at 4.15x so every wall is always passable
   const base = 1.95;
-  const growth = Math.min(3.35, Math.log10(1 + score * 0.48) * 1.82 + score * 0.019);
+  const growth = Math.min(2.20, Math.log10(1 + score * 0.42) * 1.35 + score * 0.012);
   return parseFloat((base + growth).toFixed(2));
 }
 
@@ -197,7 +198,7 @@ function draw3DTetrisBrick(
   isMatched: boolean,
   rowIdx: number,
   colIdx: number,
-  theme: NeonTheme
+  _theme: NeonTheme
 ) {
   const bevel = 3;
   const alt = (rowIdx + colIdx) % 2 === 0;
@@ -244,6 +245,7 @@ function draw3DTetrisBrick(
   ctx.fill();
 
   // 3. Left bevel (light source from left)
+  ctx.fillStyle = leftHighlight;
   ctx.beginPath();
   ctx.moveTo(x, y);
   ctx.lineTo(x + bevel, y + bevel);
@@ -421,6 +423,7 @@ export function FlappyTetrisCanvas() {
 
   // Settings Modal state
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
+  const [isLegalOpen, setIsLegalOpen] = useState<boolean>(false);
 
   // Daily Missions state
   const [missionsState, setMissionsState] = useState<DailyMissionsStorage>(() => loadDailyMissions());
@@ -615,13 +618,14 @@ export function FlappyTetrisCanvas() {
     const lastObs = eng.obstacles[eng.obstacles.length - 1];
     const prevGapY = lastObs ? (lastObs.baseGapY || lastObs.gapY) : 280;
 
+    // Smooth, reachable vertical gap transitions so every wall can be passed
     let gapY: number;
     if (tierScore < 4) {
-      const shift = (Math.random() - 0.5) * 80;
-      gapY = Math.floor(Math.max(220, Math.min(400, prevGapY + shift)));
+      const shift = (Math.random() - 0.5) * 70;
+      gapY = Math.floor(Math.max(220, Math.min(390, prevGapY + shift)));
     } else {
-      const shift = (Math.random() - 0.5) * 140;
-      gapY = Math.floor(Math.max(170, Math.min(470, prevGapY + shift)));
+      const shift = (Math.random() - 0.5) * 100;
+      gapY = Math.floor(Math.max(195, Math.min(425, prevGapY + shift)));
     }
 
     // GUARANTEED SOLVABLE WALL CUTOUT:
@@ -633,19 +637,20 @@ export function FlappyTetrisCanvas() {
     const gapHalfHeight = getGapHalfHeight(tierScore);
     const spacing = getObstacleSpacing(tierScore);
 
-    // Dynamic moving walls (oscillation) at higher scores
+    // Progressive moving Tetris walls (vertical oscillation) at higher scores,
+    // tuned to stay smooth and 100% reachable on every wall
     let oscAmp = 0;
     let oscSpeed = 0;
     let oscPhase = 0;
-    if (tierScore >= 8) {
-      const oscChance = tierScore >= 40 ? 0.65 : tierScore >= 20 ? 0.50 : 0.35;
+    if (tierScore >= 10) {
+      const oscChance = tierScore >= 40 ? 0.60 : tierScore >= 20 ? 0.45 : 0.30;
       if (Math.random() < oscChance) {
         oscAmp = tierScore >= 40
-          ? Math.floor(18 + Math.random() * 12)
+          ? Math.floor(12 + Math.random() * 6)
           : tierScore >= 20
-          ? Math.floor(12 + Math.random() * 8)
-          : Math.floor(8 + Math.random() * 6);
-        oscSpeed = tierScore >= 40 ? 0.055 : tierScore >= 20 ? 0.042 : 0.032;
+          ? Math.floor(9 + Math.random() * 5)
+          : Math.floor(6 + Math.random() * 4);
+        oscSpeed = tierScore >= 40 ? 0.038 : tierScore >= 20 ? 0.032 : 0.026;
         oscPhase = Math.random() * Math.PI * 2;
       }
     }
@@ -925,6 +930,7 @@ export function FlappyTetrisCanvas() {
     setSubmittedRank(null);
     setIsSettingsOpen(false);
     setIsMissionsOpen(false);
+    setIsLegalOpen(false);
     setGameState('PLAYING');
 
     // Show in-game instructional guide ONLY twice across runs
@@ -978,12 +984,12 @@ export function FlappyTetrisCanvas() {
       // PHYSICS & GAME LOGIC UPDATE
       // Parallax background scrolling (moving right-to-left, scaling with game speed)
       if (eng.gameState === 'PLAYING') {
-        eng.bgScrollNear += eng.speed * 0.7;        // Foreground perspective grid
-        eng.bgScrollFar += eng.speed * 0.25;
-        eng.bgScrollDust += eng.speed * 0.15;       // Slow cyber dust & pixel motes
-        eng.bgScrollSkylineMid += eng.speed * 0.20; // Mid-ground cyberpunk skyscrapers
-        eng.bgScrollSkylineFar += eng.speed * 0.08; // Distant megastructures
-        eng.bgScrollStreak += eng.speed * 1.8 + 1.2;// High-speed distant skyway traffic
+        eng.bgScrollNear += eng.speed;              // Locked 1:1 with obstacle gates so world feels stationary
+        eng.bgScrollFar += eng.speed * 0.45;
+        eng.bgScrollDust += eng.speed * 0.25;       // Slow cyber dust & pixel motes
+        eng.bgScrollSkylineMid += eng.speed * 0.30;
+        eng.bgScrollSkylineFar += eng.speed * 0.12;
+        eng.bgScrollStreak += eng.speed * 1.8 + 1.2;
       } else {
         // Subtle ambient drift in Start / Paused / GameOver screens
         eng.bgScrollNear += 0.35;
@@ -1150,23 +1156,25 @@ export function FlappyTetrisCanvas() {
           const obs = eng.obstacles[i];
           obs.x -= eng.speed;
 
-          // Vertical oscillation for moving walls at higher difficulty
+          // Vertical oscillation for moving Tetris walls at higher difficulty (clamped to safe reachable bounds)
           if (obs.oscAmp && obs.oscAmp > 0 && obs.baseGapY !== undefined) {
-            obs.gapY = obs.baseGapY + Math.sin(eng.frames * (obs.oscSpeed || 0.04) + (obs.oscPhase || 0)) * obs.oscAmp;
+            const rawGapY = obs.baseGapY + Math.sin(eng.frames * (obs.oscSpeed || 0.03) + (obs.oscPhase || 0)) * obs.oscAmp;
+            obs.gapY = Math.max(190, Math.min(430, rawGapY));
           }
 
           // Guaranteed Solvable: Cutout shape is ALWAYS unconditionally the player's EXACT current shape!
-          // Bawal maglabas ng butas para sa ibang hugis ng block.
           obs.shape = eng.player.shape;
 
-          const inWallX = eng.player.x + 14 >= obs.x && eng.player.x - 14 <= obs.x + obs.width;
+          // Forgiving inner-core horizontal & vertical pass-through check so every wall is 100% passable
+          const inWallX = eng.player.x + 8 >= obs.x + 6 && eng.player.x - 8 <= obs.x + obs.width - 6;
           if (inWallX && eng.gameState === 'PLAYING') {
             if (eng.morphGrace <= 0 && !obs.passed) {
               const isRotationMatch = isRotationMatching(eng.player.shape, eng.player.rotation, obs.targetRotation);
               const isMatched = isRotationMatch;
               const gapHalf = obs.gapHalfHeight || 58;
               const yDist = Math.abs(eng.player.y - obs.gapY);
-              const isHittingBricks = yDist > (gapHalf - 14);
+              // Extra forgiving vertical clearance (+4px) when rotation is matched so you never clip the edge of a green wall
+              const isHittingBricks = yDist > (gapHalf + 4);
 
               if (!isMatched) {
                 // RED WALL COLLISION (Maling rotation o block - Pula ang pader)
@@ -1256,7 +1264,8 @@ export function FlappyTetrisCanvas() {
             }
           }
 
-          if (eng.player.x > obs.x + obs.width && !obs.passed) {
+          // Mark obstacle as passed as soon as the player's center clears the gate midpoint
+          if (eng.player.x >= obs.x + obs.width * 0.55 && !obs.passed) {
             obs.passed = true;
 
             // Combo Multiplier System:
@@ -1347,12 +1356,19 @@ export function FlappyTetrisCanvas() {
               sound.playSpeedUp();
             }
 
-            // CRITICAL GUARANTEE: Synchronize all upcoming unpassed obstacles so their cutouts match the player's shape!
-            // Ensures any wall approaching or queued ahead has at least one valid rotation matching the player's block.
+            // CRITICAL GUARANTEE: Synchronize upcoming unpassed obstacles so their cutouts match the player's shape,
+            // WITHOUT randomly flipping rotations of walls that are already on screen unless the shape morphed!
             eng.obstacles.forEach((o) => {
               if (!o.passed) {
                 o.shape = eng.player.shape;
-                o.targetRotation = getRandomRotation(eng.player.shape);
+                if (didMorph) {
+                  // If the wall is already close on screen, match the player's current rotation so it's immediately passable
+                  if (o.x < 280) {
+                    o.targetRotation = eng.player.rotation;
+                  } else {
+                    o.targetRotation = getRandomRotation(eng.player.shape);
+                  }
+                }
               }
             });
 
@@ -1429,10 +1445,9 @@ export function FlappyTetrisCanvas() {
       // 2. OBSTACLES: SOLID 3D TETRIS BRICK WALLS
       eng.obstacles.forEach((obs) => {
         // Enforce: Cutout shape is ALWAYS the player block's exact current shape!
-        // Bawal maglabas ng butas para sa ibang hugis ng block.
         obs.shape = eng.player.shape;
 
-        // Green kapag match ang block o Tetris, Pula kapag hindi match
+        // Green kapag match ang rotation, Pula kapag kailangan pang i-rotate
         const isRotationMatch = isRotationMatching(eng.player.shape, eng.player.rotation, obs.targetRotation);
         const isMatched = isRotationMatch;
         const gapHalf = obs.gapHalfHeight || 58;
@@ -1449,19 +1464,19 @@ export function FlappyTetrisCanvas() {
         ctx.strokeStyle = borderColor;
         ctx.lineWidth = 2;
         // Upper wall boundary
-        ctx.strokeRect(obs.x - 1, 11, obs.width + 2, gapTop - 11);
+        ctx.strokeRect(obs.x - 1, 11, obs.width + 2, Math.max(0, gapTop - 11));
         // Lower wall boundary
-        ctx.strokeRect(obs.x - 1, gapBottom, obs.width + 2, HEIGHT - gapBottom - 20);
+        ctx.strokeRect(obs.x - 1, gapBottom, obs.width + 2, Math.max(0, HEIGHT - gapBottom - 20));
         ctx.restore();
 
         // B. Render Upper Wall of Solid 3D Tetris Bricks
         ctx.save();
         ctx.beginPath();
-        ctx.rect(obs.x, 12, obs.width, gapTop - 12);
+        ctx.rect(obs.x, 12, obs.width, Math.max(0, gapTop - 12));
         ctx.clip();
 
         const numCols = Math.ceil(obs.width / WALL_BRICK_SIZE); // 3 columns
-        const upperNumRows = Math.ceil((gapTop - 12) / WALL_BRICK_SIZE);
+        const upperNumRows = Math.ceil(Math.max(0, gapTop - 12) / WALL_BRICK_SIZE);
 
         for (let r = 0; r < upperNumRows; r++) {
           const by = gapTop - (r + 1) * WALL_BRICK_SIZE;
@@ -1475,10 +1490,10 @@ export function FlappyTetrisCanvas() {
         // C. Render Lower Wall of Solid 3D Tetris Bricks
         ctx.save();
         ctx.beginPath();
-        ctx.rect(obs.x, gapBottom, obs.width, HEIGHT - gapBottom - 20);
+        ctx.rect(obs.x, gapBottom, obs.width, Math.max(0, HEIGHT - gapBottom - 20));
         ctx.clip();
 
-        const lowerNumRows = Math.ceil((HEIGHT - 20 - gapBottom) / WALL_BRICK_SIZE);
+        const lowerNumRows = Math.ceil(Math.max(0, HEIGHT - 20 - gapBottom) / WALL_BRICK_SIZE);
         for (let r = 0; r < lowerNumRows; r++) {
           const by = gapBottom + r * WALL_BRICK_SIZE;
           for (let c = 0; c < numCols; c++) {
@@ -1498,7 +1513,6 @@ export function FlappyTetrisCanvas() {
         ctx.restore();
 
         // E. Gap Aperture Center Target: Tetromino Cutout Blueprint & Guide Indicator
-        // The cutout target blueprint ALWAYS renders the player's EXACT current shape with obs.targetRotation
         const targetPiece = TETROMINOES[eng.player.shape];
         const rotIndex = (obs.targetRotation % targetPiece.rotations.length + targetPiece.rotations.length) % targetPiece.rotations.length;
         const rotCoords = targetPiece.rotations[rotIndex];
@@ -1512,7 +1526,7 @@ export function FlappyTetrisCanvas() {
         ctx.fillRect(obs.x + 2, gapTop, obs.width - 4, gapBottom - gapTop);
         ctx.globalAlpha = 1.0;
 
-        // Target Tetromino 3D Blueprint Blocks inside cutout (Green Glowing Guide when matched, Red Guide when needing rotation)
+        // Target Tetromino 3D Blueprint Blocks inside cutout
         rotCoords.forEach((pt) => {
           const bx = centerX + pt.x * CELL_SIZE - CELL_SIZE / 2;
           const by = centerY + pt.y * CELL_SIZE - CELL_SIZE / 2;
@@ -1613,7 +1627,10 @@ export function FlappyTetrisCanvas() {
         ctx.restore();
       });
 
-      // 3. Ceiling & Ground styled according to theme
+      // 3. Ceiling & Ground with synchronized scrolling track markers (anchoring the gates to the world)
+      const trackSpacing = 32;
+      const trackOffset = ((eng.bgScrollNear) % trackSpacing + trackSpacing) % trackSpacing;
+
       ctx.fillStyle = '#0a0d17';
       ctx.fillRect(0, 0, WIDTH, 12);
       ctx.strokeStyle = activeTheme.ceilingColor;
@@ -1635,6 +1652,23 @@ export function FlappyTetrisCanvas() {
       ctx.lineTo(WIDTH, floorY);
       ctx.stroke();
       ctx.shadowBlur = 0;
+
+      // Scrolling neon track ticks along ceiling and floor (locked 1:1 with obstacle gates)
+      ctx.save();
+      ctx.strokeStyle = activeTheme.primaryGlow;
+      ctx.globalAlpha = 0.35;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let tx = -trackOffset; tx <= WIDTH + trackSpacing; tx += trackSpacing) {
+        // Ceiling tick
+        ctx.moveTo(tx, 12);
+        ctx.lineTo(tx + 6, 4);
+        // Floor chevron tick
+        ctx.moveTo(tx, floorY);
+        ctx.lineTo(tx - 8, HEIGHT - 4);
+      }
+      ctx.stroke();
+      ctx.restore();
 
       // 4. Particles (Dots and blocks with glowing halos)
       eng.particles.forEach((p) => {
@@ -1992,6 +2026,10 @@ export function FlappyTetrisCanvas() {
 
       if (e.code === 'Escape') {
         e.preventDefault();
+        if (isLegalOpen) {
+          setIsLegalOpen(false);
+          return;
+        }
         if (isMissionsOpen) {
           setIsMissionsOpen(false);
           return;
@@ -2006,7 +2044,7 @@ export function FlappyTetrisCanvas() {
         return;
       }
 
-      if (isSettingsOpen || isMissionsOpen) {
+      if (isSettingsOpen || isMissionsOpen || isLegalOpen) {
         return;
       }
 
@@ -2062,6 +2100,7 @@ export function FlappyTetrisCanvas() {
     gameState,
     isSettingsOpen,
     isMissionsOpen,
+    isLegalOpen,
     handleJump,
     handleFastFallStart,
     handleFastFallEnd,
@@ -2752,6 +2791,28 @@ export function FlappyTetrisCanvas() {
           >
             {t.startBtn}
           </button>
+
+          {/* Start Screen Footer Legal Links */}
+          <div className="mt-3 flex items-center justify-center gap-2 text-[10px] text-slate-400">
+            <button
+              id="start-screen-legal-btn"
+              type="button"
+              onClick={() => setIsLegalOpen(true)}
+              className="hover:text-cyan-300 transition flex items-center gap-1 underline underline-offset-2 decoration-slate-700 hover:decoration-cyan-400"
+            >
+              <Shield className="w-3 h-3 text-cyan-400" />
+              <span>{t.legalLink}</span>
+            </button>
+            <span>•</span>
+            <button
+              id="start-screen-settings-link"
+              type="button"
+              onClick={() => setIsSettingsOpen(true)}
+              className="hover:text-slate-200 transition"
+            >
+              {t.settingsTitle}
+            </button>
+          </div>
         </div>
       )}
 
@@ -3256,6 +3317,32 @@ export function FlappyTetrisCanvas() {
               </button>
             </div>
 
+            {/* Legal & Privacy Policy Section */}
+            <div className="pt-2 border-t border-slate-800 space-y-1.5 text-left">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
+                  <Shield className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>{t.legalLink}</span>
+                </span>
+                <span className="text-[10px] font-mono text-cyan-400">v1.0</span>
+              </div>
+              <button
+                id="settings-legal-btn"
+                type="button"
+                onClick={() => {
+                  setIsSettingsOpen(false);
+                  setIsLegalOpen(true);
+                }}
+                className="w-full py-2 px-3 rounded-xl border border-cyan-500/40 bg-cyan-950/40 hover:bg-cyan-900/50 text-cyan-300 text-xs font-bold flex items-center justify-between transition active:scale-95 shadow-sm"
+              >
+                <div className="flex items-center gap-2">
+                  <FileText className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>{t.privacyPolicy} & {t.termsOfService}</span>
+                </div>
+                <span className="text-xs text-cyan-400">➔</span>
+              </button>
+            </div>
+
             {/* Close Button */}
             <button
               id="settings-done-btn"
@@ -3279,6 +3366,15 @@ export function FlappyTetrisCanvas() {
         onClose={() => setIsMissionsOpen(false)}
         missionsState={missionsState}
         onClaim={handleClaimMission}
+        t={t}
+        currentTheme={currentTheme}
+      />
+
+      {/* Legal & Privacy Policy Modal */}
+      <LegalModal
+        isOpen={isLegalOpen}
+        onClose={() => setIsLegalOpen(false)}
+        lang={lang}
         t={t}
         currentTheme={currentTheme}
       />

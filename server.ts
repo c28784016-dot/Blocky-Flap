@@ -70,6 +70,157 @@ async function startServer() {
   app.get('/.well-known/assetlinks.json', serveAssetLinks);
   app.get('/assetlinks.json', serveAssetLinks);
 
+  // Dedicated Standalone Web Pages for Google Play Store / App Store compliance
+  app.get('/privacy', (req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy - Blocky Flap</title>
+  <style>
+    body {
+      background-color: #030712;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      margin: 0;
+      padding: 24px;
+      line-height: 1.6;
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 16px;
+      padding: 32px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    h1 { color: #00f0ff; margin-top: 0; font-size: 26px; }
+    h2 { color: #facc15; font-size: 18px; margin-top: 24px; border-bottom: 1px solid #334155; padding-bottom: 6px; }
+    p, li { color: #cbd5e1; font-size: 14px; }
+    ul { padding-left: 20px; }
+    .badge { display: inline-block; background: rgba(0, 240, 255, 0.15); color: #00f0ff; padding: 4px 10px; border-radius: 9999px; font-size: 12px; font-weight: bold; margin-bottom: 16px; border: 1px solid #00f0ff; }
+    .back-btn { display: inline-block; margin-top: 24px; background: #00f0ff; color: #030712; text-decoration: none; padding: 10px 20px; border-radius: 8px; font-weight: bold; font-size: 14px; }
+    .back-btn:hover { background: #38bdf8; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <span class="badge">BLOCKY FLAP • OFFICIAL LEGAL DOCUMENT</span>
+    <h1>Privacy Policy</h1>
+    <p><em>Last updated: September 2026</em></p>
+    <p>This Privacy Policy describes how <strong>Blocky Flap</strong> ("we", "us", or "the app") handles user data. Blocky Flap is designed with a strict privacy-first architecture.</p>
+    
+    <h2>1. Information We Do NOT Collect</h2>
+    <p>Blocky Flap does <strong>not</strong> collect personally identifiable information. We do not require accounts, logins, email addresses, phone numbers, location data, or payment credentials.</p>
+
+    <h2>2. Data Stored Locally on Your Device</h2>
+    <p>The application uses your browser or device's local storage (LocalStorage) solely to preserve your personal gameplay preferences:</p>
+    <ul>
+      <li>Audio setting (sound effects mute/unmute)</li>
+      <li>Selected color theme (Neon themes)</li>
+      <li>Preferred language (English, Tagalog, Spanish, Japanese)</li>
+      <li>Personal high scores and daily missions progression</li>
+    </ul>
+    <p>This information never leaves your device unless you explicitly submit a high score.</p>
+
+    <h2>3. Global Leaderboard Submissions</h2>
+    <p>If you achieve a high score and choose to submit your score, only the following information is transmitted to our server:</p>
+    <ul>
+      <li>Your chosen 3-letter arcade initials (e.g., "AAA")</li>
+      <li>Numerical high score</li>
+      <li>Date of submission</li>
+    </ul>
+    <p>No IP addresses, hardware identifiers, or tracking tokens are linked to your leaderboard entry.</p>
+
+    <h2>4. Third-Party Tracking & Advertising</h2>
+    <p>Blocky Flap contains <strong>no third-party advertising SDKs</strong>, commercial trackers, or marketing cookies. We never sell, rent, or share user data with third parties.</p>
+
+    <h2>5. Children's Privacy (COPPA & GDPR-K Compliance)</h2>
+    <p>Because the app does not collect personal data, it is safe for all age groups, including children under 13 (COPPA) and under 16 (GDPR-K).</p>
+
+    <h2>6. User Control & Data Deletion</h2>
+    <p>You can erase all your local data at any time by clearing your browser's site data/cache or by using the in-game reset buttons in Settings. Global leaderboard records can also be cleared via the in-game settings panel.</p>
+
+    <h2>7. Contact Information</h2>
+    <p>For any questions or inquiries regarding this Privacy Policy, please contact the developer at: <a href="mailto:h73480794@gmail.com" style="color: #00f0ff;">h73480794@gmail.com</a>.</p>
+
+    <a href="/" class="back-btn">← Back to Game</a>
+  </div>
+</body>
+</html>`);
+  });
+
+  app.get('/terms', (req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Terms & Conditions - Blocky Flap</title>
+  <style>
+    body {
+      background-color: #030712;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      margin: 0;
+      padding: 24px;
+      line-height: 1.6;
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      background: #0f172a;
+      border: 1px solid #1e293b;
+      border-radius: 16px;
+      padding: 32px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    h1 { color: #facc15; margin-top: 0; font-size: 26px; }
+    h2 { color: #00f0ff; font-size: 18px; margin-top: 24px; border-bottom: 1px solid #334155; padding-bottom: 6px; }
+    p, li { color: #cbd5e1; font-size: 14px; }
+    ul { padding-left: 20px; }
+    .badge { display: inline-block; background: rgba(250, 204, 21, 0.15); color: #facc15; padding: 4px 10px; border-radius: 9999px; font-size: 12px; font-weight: bold; margin-bottom: 16px; border: 1px solid #facc15; }
+    .back-btn { display: inline-block; margin-top: 24px; background: #facc15; color: #030712; text-decoration: none; padding: 10px 20px; border-radius: 8px; font-weight: bold; font-size: 14px; }
+    .back-btn:hover { background: #fde047; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <span class="badge">BLOCKY FLAP • OFFICIAL TERMS</span>
+    <h1>Terms & Conditions</h1>
+    <p><em>Last updated: September 2026</em></p>
+    <p>By playing or accessing <strong>Blocky Flap</strong>, you agree to these Terms & Conditions. If you do not agree, please discontinue using the application.</p>
+
+    <h2>1. Free License & Non-Commercial Use</h2>
+    <p>Blocky Flap is provided free of charge for personal, non-commercial entertainment. You may not distribute modified APKs, resell the software, or commercially exploit any assets without express written consent.</p>
+
+    <h2>2. Fair Play & Arcade Rules</h2>
+    <p>When participating in the Global Leaderboard:</p>
+    <ul>
+      <li>Do not enter vulgar, abusive, defamatory, or hate-speech initials in your 3-letter player tag.</li>
+      <li>Do not use automated bot scripts, memory hack tools, or exploits to generate illegitimate high scores.</li>
+    </ul>
+    <p>We reserve the right to remove inappropriate or fraudulent score entries at any time.</p>
+
+    <h2>3. Intellectual Property & Arcade Homage</h2>
+    <p>Blocky Flap is an original indie implementation paying tribute to classic falling block puzzle and flap-flying arcade genres. Original code, sound design, visual effects, and game assets belong to their respective creators.</p>
+
+    <h2>4. Disclaimer of Warranties</h2>
+    <p>The game is provided on an "AS IS" and "AS AVAILABLE" basis without warranties of any kind. We do not warrant that gameplay will be uninterrupted, error-free, or compatible with every hardware device.</p>
+
+    <h2>5. Limitation of Liability</h2>
+    <p>Under no circumstances shall the developer be liable for any direct, indirect, or incidental damages arising from the use of or inability to use the game, including lost game progress or device performance issues.</p>
+
+    <a href="/" class="back-btn">← Back to Game</a>
+  </div>
+</body>
+</html>`);
+  });
+
   // Allow updating assetlinks if needed
   app.post('/api/assetlinks', (req, res) => {
     try {

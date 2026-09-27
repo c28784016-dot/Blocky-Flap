@@ -293,38 +293,36 @@ export function drawCyberpunkBackground(
   ctx.fillRect(0, 0, width, height);
 
   // --------------------------------------------------------------------------
-  // 2. RETRO ARCADE TETRIS MATRIX GRID (Faint 20px grid columns and rows)
+  // 2. RETRO ARCADE TETRIS MATRIX GRID (Scrolling horizontally with flight)
   // --------------------------------------------------------------------------
   ctx.save();
   const cellSize = 20;
-  const cols = Math.ceil(width / cellSize);
+  const cols = Math.ceil(width / cellSize) + 1;
   const rows = Math.ceil(height / cellSize);
+  const colOffset = ((eng.bgScrollFar * 1.5) % cellSize + cellSize) % cellSize;
 
-  // Subtle vertical matrix grid lines
+  // Subtle vertical matrix grid lines scrolling left as player flies forward
   ctx.strokeStyle = '#00f0ff';
   ctx.lineWidth = 0.6;
-  ctx.globalAlpha = 0.04; // Ultra-subtle to keep center playfield crisp
+  ctx.globalAlpha = 0.045;
 
   ctx.beginPath();
   for (let c = 0; c <= cols; c++) {
-    const x = c * cellSize;
+    const x = c * cellSize - colOffset;
     ctx.moveTo(x, 0);
     ctx.lineTo(x, height);
   }
   ctx.stroke();
 
-  // Subtle horizontal matrix grid lines with gentle downward drift
-  const rowOffset = (frames * 0.25) % cellSize;
+  // Subtle horizontal matrix grid lines (steady horizon reference)
   ctx.strokeStyle = '#c084fc';
   ctx.globalAlpha = 0.035;
 
   ctx.beginPath();
-  for (let r = 0; r <= rows + 1; r++) {
-    const y = r * cellSize + rowOffset;
-    if (y <= height) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
-    }
+  for (let r = 0; r <= rows; r++) {
+    const y = r * cellSize;
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
   }
   ctx.stroke();
   ctx.restore();
@@ -388,9 +386,11 @@ export function drawCyberpunkBackground(
   ctx.fillStyle = stackGlow;
   ctx.fillRect(0, stackFloorY - 80, width, 80);
 
-  // Draw the subtle stacked bricks
+  // Draw the subtle stacked bricks scrolling with the foreground floor
+  const stackScroll = ((eng.bgScrollNear) % width + width) % width;
   for (const b of STACK_BRICKS) {
-    const bx = b.col * brickSize;
+    const rawX = b.col * brickSize - stackScroll;
+    const bx = rawX < -brickSize ? rawX + width : rawX;
     const by = stackFloorY - (b.row + 1) * brickSize;
     const shapeDef = SHAPES[b.shape];
 
