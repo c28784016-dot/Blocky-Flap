@@ -93,11 +93,11 @@ const WALL_BRICK_SIZE = 22;
 
 function getObstacleSpacing(score: number): number {
   if (score < 4) return 385;
-  if (score < 10) return 355;
-  if (score < 20) return 330;
-  if (score < 35) return 310;
-  if (score < 55) return 295;
-  return 280;
+  if (score < 10) return 360;
+  if (score < 20) return 340;
+  if (score < 35) return 325;
+  if (score < 60) return 315;
+  return 310;
 }
 
 function getGapHalfHeight(score: number): number {
@@ -111,20 +111,49 @@ function getGapHalfHeight(score: number): number {
 
 function getSpeedForScore(score: number): number {
   if (score <= 0) return 1.95;
-  // Progressive speed scaling: gets faster as you pass more Tetris walls, capped at 4.15x so every wall is always passable
-  const base = 1.95;
-  const growth = Math.min(2.20, Math.log10(1 + score * 0.42) * 1.35 + score * 0.012);
-  return parseFloat((base + growth).toFixed(2));
+  // Incremental piecewise speed scaling based on player score so every score gain makes walls noticeably faster
+  let speed = 1.95;
+  const s1 = Math.min(score, 5);
+  speed += s1 * 0.08; // Score 1..5 -> up to 2.35x
+
+  if (score > 5) {
+    const s2 = Math.min(score - 5, 10);
+    speed += s2 * 0.055; // Score 6..15 -> up to 2.90x
+  }
+  if (score > 15) {
+    const s3 = Math.min(score - 15, 20);
+    speed += s3 * 0.035; // Score 16..35 -> up to 3.60x
+  }
+  if (score > 35) {
+    const s4 = Math.min(score - 35, 35);
+    speed += s4 * 0.022; // Score 36..70 -> up to 4.37x
+  }
+  if (score > 70) {
+    const s5 = Math.min(score - 70, 60);
+    speed += s5 * 0.012; // Score 71..130 -> up to 5.09x
+  }
+  if (score > 130) {
+    const s6 = score - 130;
+    speed += s6 * 0.005; // Score 131+ -> scales up to 5.75x cap
+  }
+
+  return parseFloat(Math.min(5.75, speed).toFixed(2));
+}
+
+function getWallVerticalSpeedForScore(score: number): number {
+  if (score < 3) return 0;
+  return parseFloat(Math.min(0.088, 0.024 + score * 0.00085).toFixed(4));
 }
 
 function getDifficultyTier(score: number): number {
-  if (score < 4) return 1;
+  if (score < 3) return 1;
   if (score < 10) return 2;
   if (score < 20) return 3;
   if (score < 35) return 4;
   if (score < 55) return 5;
-  if (score < 75) return 6;
-  return 7;
+  if (score < 85) return 6;
+  if (score < 125) return 7;
+  return 8;
 }
 
 function getTierBadgeText(tier: number, t: Translations): { title: string; subtitle: string; color: string } {
@@ -132,16 +161,18 @@ function getTierBadgeText(tier: number, t: Translations): { title: string; subti
     case 2:
       return { title: '⚡ LEVEL 2', subtitle: t.speedUpAlert || 'SPEED UP!', color: '#38bdf8' };
     case 3:
-      return { title: '⚡ LEVEL 3', subtitle: 'TIGHTER GAPS!', color: '#34d399' };
+      return { title: '⚡ LEVEL 3', subtitle: 'FASTER WALLS!', color: '#34d399' };
     case 4:
       return { title: '🔥 LEVEL 4', subtitle: 'MOVING WALLS!', color: '#fbbf24' };
     case 5:
-      return { title: '🔥 LEVEL 5', subtitle: 'HYPER FLAP!', color: '#f97316' };
+      return { title: '🔥 LEVEL 5', subtitle: 'HYPER SPEED!', color: '#f97316' };
     case 6:
       return { title: '💀 LEVEL 6', subtitle: 'EXTREME MODE!', color: '#ec4899' };
     case 7:
+      return { title: '⚡ LEVEL 7', subtitle: 'OVERDRIVE!', color: '#a855f7' };
+    case 8:
     default:
-      return { title: '👑 LEVEL 7', subtitle: 'MASTER CLASS!', color: '#a855f7' };
+      return { title: '👑 LEVEL 8', subtitle: 'GODSPEED MASTER!', color: '#f43f5e' };
   }
 }
 
@@ -563,8 +594,9 @@ export function FlappyTetrisCanvas() {
     frames: 0,
     speed: 1.9,
     player: {
-      x: 100,
+      x: 96,
       y: 280,
+      vx: 0,
       vy: 0,
       gravity: 0.19,
       jump: -5.5,
@@ -572,6 +604,14 @@ export function FlappyTetrisCanvas() {
       rotation: 0,
       angle: 0,
     },
+    playerTrail: [] as Array<{
+      x: number;
+      y: number;
+      angle: number;
+      shape: TetrominoType;
+      rotation: number;
+      alpha: number;
+    }>,
     obstacles: [] as Obstacle[],
     particles: [] as Particle[],
     floatingTexts: [] as FloatingText[],
@@ -589,6 +629,9 @@ export function FlappyTetrisCanvas() {
     bgScrollSkylineFar: 0,
     bgScrollSkylineMid: 0,
     bgScrollStreak: 0,
+    bgCamY: 280,
+    bgBirdScrollX: 0,
+    wallOffsetY: 0,
     whiteFlash: 0,
     displayedProgress: 0,
     highScoreFlashTriggered: false,
@@ -637,20 +680,15 @@ export function FlappyTetrisCanvas() {
     const gapHalfHeight = getGapHalfHeight(tierScore);
     const spacing = getObstacleSpacing(tierScore);
 
-    // Progressive moving Tetris walls (vertical oscillation) at higher scores,
-    // tuned to stay smooth and 100% reachable on every wall
+    // Incremental vertical movement speed & amplitude for Tetris wall obstacles based on player score
     let oscAmp = 0;
     let oscSpeed = 0;
     let oscPhase = 0;
-    if (tierScore >= 10) {
-      const oscChance = tierScore >= 40 ? 0.60 : tierScore >= 20 ? 0.45 : 0.30;
+    if (tierScore >= 3) {
+      const oscChance = Math.min(1.0, 0.45 + tierScore * 0.018);
       if (Math.random() < oscChance) {
-        oscAmp = tierScore >= 40
-          ? Math.floor(12 + Math.random() * 6)
-          : tierScore >= 20
-          ? Math.floor(9 + Math.random() * 5)
-          : Math.floor(6 + Math.random() * 4);
-        oscSpeed = tierScore >= 40 ? 0.038 : tierScore >= 20 ? 0.032 : 0.026;
+        oscAmp = Math.min(28, Math.floor(8 + Math.min(18, tierScore * 0.24) + Math.random() * 4));
+        oscSpeed = getWallVerticalSpeedForScore(tierScore);
         oscPhase = Math.random() * Math.PI * 2;
       }
     }
@@ -696,16 +734,19 @@ export function FlappyTetrisCanvas() {
     if (eng.gameState !== 'PLAYING') return;
 
     eng.player.vy = eng.player.jump;
+    // Forward flap surge so the Tetris bird visibly propels itself forward
+    eng.player.vx = 2.8;
+    eng.bgBirdScrollX += 4.5;
     sound.playFlap();
 
     const activeTheme = themeRef.current;
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 8; i++) {
       eng.particles.push({
-        x: eng.player.x - 10 + (Math.random() - 0.5) * 12,
-        y: eng.player.y + 12,
-        vx: (Math.random() - 0.5) * 1.5,
-        vy: 1.5 + Math.random() * 2,
-        life: 0.6,
+        x: eng.player.x - 14 + (Math.random() - 0.5) * 8,
+        y: eng.player.y + 4 + (Math.random() - 0.5) * 14,
+        vx: -(eng.speed + 1.8 + Math.random() * 2.4),
+        vy: 0.8 + Math.random() * 2.0,
+        life: 0.65,
         decay: 0.04,
         color: activeTheme.sparkPalette[Math.floor(Math.random() * activeTheme.sparkPalette.length)],
         size: 3 + Math.random() * 2,
@@ -887,11 +928,16 @@ export function FlappyTetrisCanvas() {
     eng.speed = 1.95;
     eng.speedTier = 1;
     eng.isFastFalling = false;
-    eng.player.x = 100;
+    eng.player.x = 96;
     eng.player.y = 280;
+    eng.player.vx = 0;
     eng.player.vy = 0;
     eng.player.gravity = 0.19;
     eng.player.jump = -5.5;
+    eng.playerTrail = [];
+    eng.bgCamY = 280;
+    eng.bgBirdScrollX = 0;
+    eng.wallOffsetY = 0;
 
     const chosenShape = selectedShapeRef.current;
     const startShape: TetrominoType = chosenShape === 'MORPH' ? 'O' : chosenShape;
@@ -982,14 +1028,18 @@ export function FlappyTetrisCanvas() {
       eng.frames++;
 
       // PHYSICS & GAME LOGIC UPDATE
-      // Parallax background scrolling (moving right-to-left, scaling with game speed)
+      // Parallax background scrolling:
+      // - Upper background follows the Tetris bird (bgCamY & bgBirdScrollX)
+      // - Bottom ground & stack follow the Tetris walls 1:1 (bgScrollNear & wallOffsetY)
       if (eng.gameState === 'PLAYING') {
-        eng.bgScrollNear += eng.speed;              // Locked 1:1 with obstacle gates so world feels stationary
+        eng.bgScrollNear += eng.speed;              // Locked 1:1 with Tetris walls
         eng.bgScrollFar += eng.speed * 0.45;
-        eng.bgScrollDust += eng.speed * 0.25;       // Slow cyber dust & pixel motes
+        eng.bgScrollDust += eng.speed * 0.25;
         eng.bgScrollSkylineMid += eng.speed * 0.30;
         eng.bgScrollSkylineFar += eng.speed * 0.12;
         eng.bgScrollStreak += eng.speed * 1.8 + 1.2;
+        eng.bgBirdScrollX += eng.speed * 1.15 + Math.max(0, (eng.player.vx || 0) * 0.85);
+        eng.bgCamY += (eng.player.y - eng.bgCamY) * 0.14;
       } else {
         // Subtle ambient drift in Start / Paused / GameOver screens
         eng.bgScrollNear += 0.35;
@@ -998,6 +1048,8 @@ export function FlappyTetrisCanvas() {
         eng.bgScrollSkylineMid += 0.10;
         eng.bgScrollSkylineFar += 0.04;
         eng.bgScrollStreak += 1.4;
+        eng.bgBirdScrollX += 0.45;
+        eng.bgCamY += (280 - eng.bgCamY) * 0.08;
       }
 
       if (eng.gameState === 'PLAYING') {
@@ -1018,8 +1070,8 @@ export function FlappyTetrisCanvas() {
         }
 
         // Smoothly interpolate difficulty & speed scaling progress bar
-        const scoreProgress = Math.min(1.0, eng.score / 25);
-        const speedProgress = Math.min(1.0, Math.max(0, (eng.speed - 1.95) / 1.45));
+        const scoreProgress = Math.min(1.0, eng.score / 80);
+        const speedProgress = Math.min(1.0, Math.max(0, (eng.speed - 1.95) / 3.80));
         const targetProgress = Math.max(scoreProgress, speedProgress);
         eng.displayedProgress += (targetProgress - eng.displayedProgress) * 0.08;
 
@@ -1043,13 +1095,58 @@ export function FlappyTetrisCanvas() {
           if (ft.life <= 0) eng.floatingTexts.splice(i, 1);
         }
 
-        // Player physics (with Fast Fall acceleration)
+        // Player physics (with Fast Fall acceleration & forward flight propulsion)
         const effectiveGravity = eng.isFastFalling ? eng.player.gravity * 2.85 : eng.player.gravity;
         eng.player.vy += effectiveGravity;
         const maxTerminalVy = eng.isFastFalling ? 8.4 : 5.2;
         if (eng.player.vy > maxTerminalVy) eng.player.vy = maxTerminalVy;
         eng.player.y += eng.player.vy;
-        eng.player.angle = Math.min(Math.PI / 4, Math.max(-Math.PI / 6, eng.player.vy * 0.05));
+
+        // Horizontal flight surge & aerodynamic bobbing so the Tetris bird visibly moves forward
+        const targetX = 96 + Math.sin(eng.frames * 0.08) * 3.5;
+        eng.player.vx = (eng.player.vx || 0) + (targetX - eng.player.x) * 0.065;
+        eng.player.vx *= 0.85;
+        eng.player.x = Math.max(82, Math.min(126, eng.player.x + eng.player.vx));
+
+        eng.player.angle = Math.min(Math.PI / 4, Math.max(-Math.PI / 5, eng.player.vy * 0.055 - (eng.player.vx || 0) * 0.03));
+
+        // Update Tetris Bird Afterimage Flight Trail (streams leftward at world speed to show forward flight trajectory)
+        if (eng.frames % 2 === 0) {
+          eng.playerTrail.push({
+            x: eng.player.x,
+            y: eng.player.y,
+            angle: eng.player.angle,
+            shape: eng.player.shape,
+            rotation: eng.player.rotation,
+            alpha: 0.42,
+          });
+          if (eng.playerTrail.length > 8) {
+            eng.playerTrail.shift();
+          }
+        }
+        for (let i = eng.playerTrail.length - 1; i >= 0; i--) {
+          const tr = eng.playerTrail[i];
+          tr.x -= eng.speed * 1.25;
+          tr.alpha -= 0.048;
+          if (tr.alpha <= 0) {
+            eng.playerTrail.splice(i, 1);
+          }
+        }
+
+        // Continuous forward flight slipstream spark
+        if (eng.frames % 4 === 0) {
+          eng.particles.push({
+            x: eng.player.x - 16,
+            y: eng.player.y + (Math.random() - 0.5) * 18,
+            vx: -(eng.speed * 1.3 + 1.2),
+            vy: (Math.random() - 0.5) * 0.5,
+            life: 0.45,
+            decay: 0.05,
+            color: TETROMINOES[eng.player.shape].color,
+            size: 2,
+            type: 'block',
+          });
+        }
 
         // Fast Fall thruster particles
         if (eng.isFastFalling && eng.frames % 2 === 0) {
@@ -1156,9 +1253,10 @@ export function FlappyTetrisCanvas() {
           const obs = eng.obstacles[i];
           obs.x -= eng.speed;
 
-          // Vertical oscillation for moving Tetris walls at higher difficulty (clamped to safe reachable bounds)
+          // Vertical oscillation for moving Tetris walls (speed & amplitude scale incrementally with player score)
           if (obs.oscAmp && obs.oscAmp > 0 && obs.baseGapY !== undefined) {
-            const rawGapY = obs.baseGapY + Math.sin(eng.frames * (obs.oscSpeed || 0.03) + (obs.oscPhase || 0)) * obs.oscAmp;
+            const currentOscSpeed = Math.max(obs.oscSpeed || 0.024, getWallVerticalSpeedForScore(eng.score));
+            const rawGapY = obs.baseGapY + Math.sin(eng.frames * currentOscSpeed + (obs.oscPhase || 0)) * obs.oscAmp;
             obs.gapY = Math.max(190, Math.min(430, rawGapY));
           }
 
@@ -1439,6 +1537,14 @@ export function FlappyTetrisCanvas() {
 
       ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
+      // Track active wall vertical offset so the bottom Tetris stack & floor follow the wall's motion
+      const activeWall = eng.obstacles.find((o) => !o.passed && o.x + o.width >= eng.player.x - 20) || eng.obstacles[0];
+      if (activeWall && activeWall.baseGapY !== undefined) {
+        eng.wallOffsetY = activeWall.gapY - activeWall.baseGapY;
+      } else {
+        eng.wallOffsetY = 0;
+      }
+
       // 1. FUTURISTIC NEON CYBERPUNK ARCADE ENVIRONMENT
       drawCyberpunkBackground(ctx, WIDTH, HEIGHT, eng, activeTheme);
 
@@ -1627,9 +1733,9 @@ export function FlappyTetrisCanvas() {
         ctx.restore();
       });
 
-      // 3. Ceiling & Ground with synchronized scrolling track markers (anchoring the gates to the world)
-      const trackSpacing = 32;
-      const trackOffset = ((eng.bgScrollNear) % trackSpacing + trackSpacing) % trackSpacing;
+      // 3. Ceiling & Bottom Tetris Floor Track ("ang sa baba sumusunod sa galaw ng pader")
+      const brickTrackSize = 20;
+      const trackOffset = ((eng.bgScrollNear) % brickTrackSize + brickTrackSize) % brickTrackSize;
 
       ctx.fillStyle = '#0a0d17';
       ctx.fillRect(0, 0, WIDTH, 12);
@@ -1641,9 +1747,29 @@ export function FlappyTetrisCanvas() {
       ctx.lineTo(WIDTH, 12);
       ctx.stroke();
 
+      // Bottom 3D Tetris Brick Floor Track locked 1:1 with the Tetris walls
       const floorY = HEIGHT - 20;
-      ctx.fillStyle = '#0a0d17';
+      ctx.fillStyle = '#060913';
       ctx.fillRect(0, floorY, WIDTH, 20);
+
+      const floorColOffset = Math.floor(eng.bgScrollNear / brickTrackSize);
+      const totalFloorCols = Math.ceil(WIDTH / brickTrackSize) + 2;
+      for (let c = -1; c < totalFloorCols; c++) {
+        const bx = c * brickTrackSize - trackOffset;
+        const worldCol = c + floorColOffset;
+        draw3DTetrisBrick(
+          ctx,
+          bx,
+          floorY,
+          brickTrackSize,
+          20,
+          true,
+          0,
+          Math.abs(worldCol),
+          activeTheme
+        );
+      }
+
       ctx.strokeStyle = activeTheme.floorColor;
       ctx.shadowBlur = 10;
       ctx.shadowColor = activeTheme.floorColor;
@@ -1652,23 +1778,6 @@ export function FlappyTetrisCanvas() {
       ctx.lineTo(WIDTH, floorY);
       ctx.stroke();
       ctx.shadowBlur = 0;
-
-      // Scrolling neon track ticks along ceiling and floor (locked 1:1 with obstacle gates)
-      ctx.save();
-      ctx.strokeStyle = activeTheme.primaryGlow;
-      ctx.globalAlpha = 0.35;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      for (let tx = -trackOffset; tx <= WIDTH + trackSpacing; tx += trackSpacing) {
-        // Ceiling tick
-        ctx.moveTo(tx, 12);
-        ctx.lineTo(tx + 6, 4);
-        // Floor chevron tick
-        ctx.moveTo(tx, floorY);
-        ctx.lineTo(tx - 8, HEIGHT - 4);
-      }
-      ctx.stroke();
-      ctx.restore();
 
       // 4. Particles (Dots and blocks with glowing halos)
       eng.particles.forEach((p) => {
@@ -1688,9 +1797,51 @@ export function FlappyTetrisCanvas() {
         ctx.restore();
       });
 
-      // 5. Player with 3D Bevel and Morph Halo
+      // 4.8 Tetris Bird Flight Afterimage Trail & Slipstream Wind Lines ("ang ibon na Tetris ang mukhang gumagalaw")
       const piece = TETROMINOES[eng.player.shape];
       const rotCoords = piece.rotations[eng.player.rotation];
+
+      if (eng.gameState === 'PLAYING') {
+        // Render glowing parabolic afterimage ghosts trailing behind the Tetris bird
+        eng.playerTrail.forEach((tr) => {
+          const trPiece = TETROMINOES[tr.shape];
+          const trCoords = trPiece.rotations[tr.rotation];
+          ctx.save();
+          ctx.translate(tr.x, tr.y);
+          ctx.rotate(tr.angle);
+          ctx.globalAlpha = Math.max(0, tr.alpha * 0.55);
+          ctx.fillStyle = trPiece.color;
+          ctx.strokeStyle = trPiece.color;
+          ctx.lineWidth = 1;
+          trCoords.forEach((pt) => {
+            const bx = pt.x * CELL_SIZE - CELL_SIZE / 2;
+            const by = pt.y * CELL_SIZE - CELL_SIZE / 2;
+            ctx.fillRect(bx + 2, by + 2, CELL_SIZE - 4, CELL_SIZE - 4);
+            ctx.strokeRect(bx + 1, by + 1, CELL_SIZE - 2, CELL_SIZE - 2);
+          });
+          ctx.restore();
+        });
+
+        // Render aerodynamic horizontal wind slipstream lines behind the Tetris bird
+        ctx.save();
+        ctx.strokeStyle = piece.color;
+        ctx.shadowColor = piece.glowColor;
+        ctx.shadowBlur = 8;
+        ctx.lineWidth = 1.5;
+        for (let wLine = -1; wLine <= 1; wLine++) {
+          const lineY = eng.player.y + wLine * 13;
+          const lineLen = 22 + eng.speed * 6 + ((eng.frames * 3 + wLine * 19) % 14);
+          const startX = eng.player.x - 18;
+          ctx.globalAlpha = 0.38 - Math.abs(wLine) * 0.08;
+          ctx.beginPath();
+          ctx.moveTo(startX, lineY);
+          ctx.lineTo(startX - lineLen, lineY - eng.player.vy * 1.8);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // 5. Player with 3D Bevel and Morph Halo
       ctx.save();
       ctx.translate(eng.player.x, eng.player.y);
       ctx.rotate(eng.player.angle);

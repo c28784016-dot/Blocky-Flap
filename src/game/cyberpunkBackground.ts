@@ -10,6 +10,18 @@ export interface BackgroundEngineState {
   bgScrollSkylineFar?: number;
   bgScrollSkylineMid?: number;
   bgScrollStreak?: number;
+  bgCamY?: number;
+  bgBirdScrollX?: number;
+  wallOffsetY?: number;
+  player?: {
+    x: number;
+    y: number;
+    vx?: number;
+    vy: number;
+    angle: number;
+    shape: TetrominoShape;
+    rotation: number;
+  };
 }
 
 // ----------------------------------------------------------------------------
@@ -266,10 +278,14 @@ export function drawCyberpunkBackground(
   width: number,
   height: number,
   eng: BackgroundEngineState,
-  activeTheme: NeonTheme
+  _activeTheme: NeonTheme
 ) {
   const frames = eng.frames;
-  const gameSpeed = eng.gameState === 'PLAYING' ? eng.speed : 1.0;
+  const isPlaying = eng.gameState === 'PLAYING';
+
+  // Wall movement tracking values ("background na Tetris at sa baba ay sumusunod sa galaw ng pader na Tetris")
+  const wallScrollX = eng.bgScrollNear;
+  const wallOffsetY = eng.wallOffsetY ?? 0;
 
   ctx.save();
 
@@ -286,72 +302,88 @@ export function drawCyberpunkBackground(
 
   // Subtle ambient radial glow in the center for depth
   const centerGlow = ctx.createRadialGradient(width / 2, height * 0.45, 40, width / 2, height * 0.45, width * 0.75);
-  centerGlow.addColorStop(0, 'rgba(0, 240, 255, 0.04)');
+  centerGlow.addColorStop(0, 'rgba(0, 240, 255, 0.045)');
   centerGlow.addColorStop(0.5, 'rgba(192, 132, 252, 0.025)');
   centerGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = centerGlow;
   ctx.fillRect(0, 0, width, height);
 
   // --------------------------------------------------------------------------
-  // 2. RETRO ARCADE TETRIS MATRIX GRID (Scrolling horizontally with flight)
+  // 2. RETRO ARCADE TETRIS MATRIX GRID (Synchronized with the Tetris Wall movement)
   // --------------------------------------------------------------------------
   ctx.save();
   const cellSize = 20;
   const cols = Math.ceil(width / cellSize) + 1;
-  const rows = Math.ceil(height / cellSize);
-  const colOffset = ((eng.bgScrollFar * 1.5) % cellSize + cellSize) % cellSize;
+  const rows = Math.ceil(height / cellSize) + 1;
+  const colOffset = ((wallScrollX) % cellSize + cellSize) % cellSize;
+  const rowOffset = ((wallOffsetY) % cellSize + cellSize) % cellSize;
 
-  // Subtle vertical matrix grid lines scrolling left as player flies forward
+  // Vertical matrix grid lines moving 1:1 with the Tetris walls
   ctx.strokeStyle = '#00f0ff';
-  ctx.lineWidth = 0.6;
-  ctx.globalAlpha = 0.045;
+  ctx.lineWidth = 0.65;
+  ctx.globalAlpha = 0.05;
 
   ctx.beginPath();
   for (let c = 0; c <= cols; c++) {
     const x = c * cellSize - colOffset;
     ctx.moveTo(x, 0);
-    ctx.lineTo(x, height);
+    ctx.lineTo(x, height - 20);
   }
   ctx.stroke();
 
-  // Subtle horizontal matrix grid lines (steady horizon reference)
+  // Horizontal matrix grid lines synced with wall vertical position
   ctx.strokeStyle = '#c084fc';
-  ctx.globalAlpha = 0.035;
+  ctx.globalAlpha = 0.04;
 
   ctx.beginPath();
   for (let r = 0; r <= rows; r++) {
-    const y = r * cellSize;
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
+    const y = r * cellSize + rowOffset - cellSize;
+    if (y >= 0 && y <= height - 20) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+    }
   }
   ctx.stroke();
   ctx.restore();
 
   // --------------------------------------------------------------------------
-  // 3. DIGITAL MATRIX STREAM MOTES (Tiny falling pixels)
+  // 3. DIGITAL MATRIX STREAM MOTES (Follows the Tetris Wall movement)
   // --------------------------------------------------------------------------
   ctx.save();
   for (const m of MATRIX_MOTES) {
-    const curY = (m.y + frames * m.speed) % height;
-    const curX = ((m.x - eng.bgScrollDust * 0.5) % width + width) % width;
-    const pulse = 0.15 + 0.12 * Math.sin(frames * 0.04 + m.phase);
+    const curX = ((m.x - wallScrollX * (0.85 + (m.speed % 0.3))) % width + width) % width;
+    const curY = ((m.y + frames * (m.speed * 0.35) + wallOffsetY) % (height - 30) + (height - 30)) % (height - 30) + 12;
+    const pulse = 0.16 + 0.12 * Math.sin(frames * 0.05 + m.phase);
 
     ctx.fillStyle = m.color;
     ctx.globalAlpha = pulse;
     ctx.fillRect(curX, curY, m.size, m.size);
+
+    if (isPlaying) {
+      ctx.strokeStyle = m.color;
+      ctx.globalAlpha = pulse * 0.4;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(curX + m.size, curY + m.size * 0.5);
+      ctx.lineTo(curX + m.size + 5 + eng.speed * 1.8, curY + m.size * 0.5);
+      ctx.stroke();
+    }
   }
   ctx.restore();
 
   // --------------------------------------------------------------------------
-  // 4. FLOATING & FALLING TRANSLUCENT TETRIS PIECES (Far & Mid Parallax)
+  // 4. BACKGROUND TETRIS PIECES ("Ang background na Tetris ay sumusunod sa galaw ng pader na Tetris")
   // --------------------------------------------------------------------------
+  const spanX = width + 60;
+  const spanY = height + 60;
   for (const piece of BACKGROUND_PIECES) {
-    // Parallax horizontal drift relative to game flight
-    const driftX = ((piece.baseX - (eng.bgScrollDust * piece.driftSpeed * 1.5)) % width + width) % width;
+    // Follows the horizontal movement of the Tetris walls (wallScrollX)
+    const wallSpeedFactor = piece.isFarLayer ? 0.88 : 1.0;
+    const driftX = ((piece.baseX - wallScrollX * wallSpeedFactor) % spanX + spanX) % spanX - 30;
 
-    // Smooth continuous downward fall
-    const fallDist = frames * piece.fallSpeed;
-    const curY = ((piece.baseY + fallDist) % (height + 60)) - 30;
+    // Gentle floating/falling + follows the vertical movement of the Tetris wall (wallOffsetY)
+    const fallDist = frames * (piece.fallSpeed * 0.45);
+    const curY = ((piece.baseY + fallDist + wallOffsetY * wallSpeedFactor) % spanY + spanY) % spanY - 30;
 
     // Gentle slow rotation
     const curAngle = piece.rotation + frames * piece.rotationSpeed;
@@ -367,54 +399,66 @@ export function drawCyberpunkBackground(
       piece.shape,
       piece.blockSize,
       curAngle,
-      Math.max(0.06, alphaPulse)
+      Math.max(0.07, alphaPulse)
     );
   }
 
   // --------------------------------------------------------------------------
-  // 5. BOTTOM TETRIS STACK SILHOUETTE (Classic arcade "Tetris Well" at floor)
+  // 5. BOTTOM TETRIS STACK SILHOUETTE ("Ang sa baba sumusunod sa galaw ng pader")
   // --------------------------------------------------------------------------
   ctx.save();
   const stackFloorY = height - 20; // Anchors to the floor collision line
   const brickSize = 20;
 
   // Ambient gradient glow behind the stacked bottom blocks
-  const stackGlow = ctx.createLinearGradient(0, stackFloorY - 80, 0, stackFloorY);
+  const stackGlow = ctx.createLinearGradient(0, stackFloorY - 85, 0, stackFloorY);
   stackGlow.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  stackGlow.addColorStop(0.6, 'rgba(192, 132, 252, 0.06)');
-  stackGlow.addColorStop(1, 'rgba(0, 240, 255, 0.10)');
+  stackGlow.addColorStop(0.6, 'rgba(192, 132, 252, 0.07)');
+  stackGlow.addColorStop(1, 'rgba(0, 240, 255, 0.12)');
   ctx.fillStyle = stackGlow;
-  ctx.fillRect(0, stackFloorY - 80, width, 80);
+  ctx.fillRect(0, stackFloorY - 85, width, 85);
 
-  // Draw the subtle stacked bricks scrolling with the foreground floor
-  const stackScroll = ((eng.bgScrollNear) % width + width) % width;
+  // Locked 1:1 horizontally with the Tetris walls (wallScrollX) and subtly synced with wall vertical motion (wallOffsetY)
+  const stackScroll = ((wallScrollX) % width + width) % width;
+  const verticalWallSync = wallOffsetY * 0.35;
+
   for (const b of STACK_BRICKS) {
-    const rawX = b.col * brickSize - stackScroll;
-    const bx = rawX < -brickSize ? rawX + width : rawX;
-    const by = stackFloorY - (b.row + 1) * brickSize;
+    const baseBx = b.col * brickSize - stackScroll;
+    const by = stackFloorY - (b.row + 1) * brickSize + verticalWallSync;
     const shapeDef = SHAPES[b.shape];
 
-    // Dark brick silhouette with colored neon edge
-    ctx.fillStyle = '#060a18';
-    ctx.globalAlpha = 0.55;
-    ctx.fillRect(bx, by, brickSize - 1, brickSize - 1);
+    // Render with seamless wrap-around so bricks never pop at left/right screen edges
+    for (let wrap = -width; wrap <= width; wrap += width) {
+      const bx = baseBx + wrap;
+      if (bx + brickSize < 0 || bx > width) continue;
 
-    // Subtle colored neon fill
-    ctx.fillStyle = shapeDef.color;
-    ctx.globalAlpha = b.alpha * 0.65;
-    ctx.fillRect(bx + 1, by + 1, brickSize - 3, brickSize - 3);
+      // Dark brick silhouette with colored neon edge
+      ctx.fillStyle = '#060a18';
+      ctx.globalAlpha = 0.62;
+      ctx.fillRect(bx, by, brickSize - 1, brickSize - 1);
 
-    // Subtle inner block highlight
-    ctx.strokeStyle = shapeDef.color;
-    ctx.lineWidth = 1;
-    ctx.globalAlpha = b.alpha * 0.9;
-    ctx.strokeRect(bx, by, brickSize - 1, brickSize - 1);
+      // Subtle colored neon fill
+      ctx.fillStyle = shapeDef.color;
+      ctx.globalAlpha = b.alpha * 0.75;
+      ctx.fillRect(bx + 1, by + 1, brickSize - 3, brickSize - 3);
+
+      // Top 3D bevel highlight on bottom stack bricks
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = b.alpha * 0.35;
+      ctx.fillRect(bx + 1, by + 1, brickSize - 3, 1.5);
+
+      // Subtle inner block highlight
+      ctx.strokeStyle = shapeDef.color;
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = b.alpha * 0.95;
+      ctx.strokeRect(bx, by, brickSize - 1, brickSize - 1);
+    }
   }
 
   // Laser baseline separating playfield from floor
   ctx.strokeStyle = '#00f0ff';
   ctx.lineWidth = 1.2;
-  ctx.globalAlpha = 0.35;
+  ctx.globalAlpha = 0.4;
   ctx.beginPath();
   ctx.moveTo(0, stackFloorY);
   ctx.lineTo(width, stackFloorY);
