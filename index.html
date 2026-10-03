@@ -6,7 +6,20 @@
     <meta name="google" content="notranslate" />
     <meta name="googlebot" content="notranslate" />
     <meta name="color-scheme" content="dark" />
-    <meta name="monetag" content="b9e18896eec16a9b373f22f61bbee2ae" />
+    <!-- HilltopAds Verification -->
+    <meta name="85af58c821d503b52b245cfe0bbf72a4dc0b965a" content="85af58c821d503b52b245cfe0bbf72a4dc0b965a" />
+    <style>
+      /* Clean HUD Guarantee: Never allow any external ad overlay to cover Score, Pause, or Controls while actively playing */
+      body[data-game-state="PLAYING"] iframe:not([id^="game"]),
+      body[data-game-state="PLAYING"] [id*="monetag"],
+      body[data-game-state="PLAYING"] [id*="hilltop"],
+      body[data-game-state="PLAYING"] [class*="hilltop"],
+      body[data-game-state="PLAYING"] [class*="vignette"] {
+        display: none !important;
+        pointer-events: none !important;
+        visibility: hidden !important;
+      }
+    </style>
     <title>Blocky Flap - Neon Arcade Game</title>
     <meta name="description" content="Blocky Flap - A retro-neon arcade game fusing Flappy Bird gravity with rotating Tetris obstacles, 3 dynamic neon themes, daily leaderboard, and 8-bit sound effects." />
     <meta name="theme-color" content="#060810" />

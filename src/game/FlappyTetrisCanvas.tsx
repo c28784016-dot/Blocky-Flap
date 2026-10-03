@@ -436,6 +436,20 @@ export function FlappyTetrisCanvas() {
     }
   });
   const [generalToast, setGeneralToast] = useState<string | null>(null);
+  const [generalToastType, setGeneralToastType] = useState<'info' | 'success' | 'warning'>('info');
+  const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const showToastMessage = useCallback(
+    (msg: string, type: 'info' | 'success' | 'warning' = 'info', durationMs = 3500) => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      setGeneralToast(msg);
+      setGeneralToastType(type);
+      toastTimerRef.current = setTimeout(() => {
+        setGeneralToast(null);
+      }, durationMs);
+    },
+    []
+  );
 
   // Fast Fall & Dynamic Difficulty states
   const [isFastFalling, setIsFastFalling] = useState<boolean>(false);
@@ -444,6 +458,25 @@ export function FlappyTetrisCanvas() {
   // Invincibility Shield power-up states
   const [isShieldActive, setIsShieldActive] = useState<boolean>(false);
   const [shieldRemainingPct, setShieldRemainingPct] = useState<number>(1);
+
+  // Monetag Ad Integration states (Vignette every 3rd Game Over + Direct Link Rewarded Revive & Free Shield)
+  const MONETAG_DIRECT_LINK = 'https://omg10.com/4/11905445';
+  const gameOverCountRef = useRef<number>(0);
+  const [hasRevivedThisRun, setHasRevivedThisRun] = useState<boolean>(false);
+  const hasRevivedThisRunRef = useRef<boolean>(false);
+  const [isWaitingForReviveAd, setIsWaitingForReviveAd] = useState<boolean>(false);
+  const [hasFreeShieldNextGame, setHasFreeShieldNextGame] = useState<boolean>(false);
+  const hasFreeShieldNextGameRef = useRef<boolean>(false);
+  const [isWaitingForShieldAd, setIsWaitingForShieldAd] = useState<boolean>(false);
+
+  // Keep body[data-game-state] synced so Clean HUD CSS blocks any ad overlays during active gameplay
+  useEffect(() => {
+    try {
+      document.body.dataset.gameState = gameState;
+    } catch {
+      // ignore
+    }
+  }, [gameState]);
 
   // Cleanup guide timer on unmount
   useEffect(() => {
@@ -913,12 +946,207 @@ export function FlappyTetrisCanvas() {
       setSubmittedRank(null);
       loadGlobalScores();
 
+      // Increment Game Over counter for Monetag Vignette (triggers every 3rd Game Over on Play Again)
+      gameOverCountRef.current += 1;
+
       setTimeout(() => {
         setGameState('GAMEOVER');
       }, 400);
     },
     [loadGlobalScores]
   );
+
+  // Helper to open Monetag Direct Link in a new tab
+  const openMonetagDirectLink = useCallback(() => {
+    try {
+      const win = window.open(MONETAG_DIRECT_LINK, '_blank');
+      if (!win) {
+        const a = document.createElement('a');
+        a.href = MONETAG_DIRECT_LINK;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+    } catch {
+      // ignore popup block errors
+    }
+  }, []);
+
+  // Helper to trigger Monetag Vignette script (ONLY on Play Again every 3rd Game Over)
+  const triggerMonetagVignette = useCallback(() => {
+    try {
+      (function (s: HTMLScriptElement) {
+        s.dataset.zone = '11905381';
+        s.src = 'https://n6wxm.com/vignette.min.js';
+      })(
+        ([document.documentElement, document.body].filter(Boolean).pop() as HTMLElement).appendChild(
+          document.createElement('script')
+        )
+      );
+    } catch {
+      // ignore script injection errors
+    }
+  }, []);
+
+  // Rewarded Revive (+1 Extra Life, 1x per game) via Monetag Direct Link with 5s Time-Based Verification
+  const handleReviveWatchAd = useCallback(() => {
+    if (hasRevivedThisRunRef.current || isWaitingForReviveAd) return;
+    const adStartTime = Date.now();
+    setIsWaitingForReviveAd(true);
+    openMonetagDirectLink();
+
+    let completed = false;
+    let hasLeftWindow = false;
+
+    const cleanupListeners = () => {
+      window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('focus', onReturnFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+
+    const onWindowBlur = () => {
+      hasLeftWindow = true;
+    };
+
+    const verifyAndCompleteRevive = () => {
+      if (completed) return;
+      const elapsedMs = Date.now() - adStartTime;
+      // Ignore immediate focus event fired by the button click itself before the ad tab opens
+      if (!hasLeftWindow && elapsedMs < 400) return;
+
+      completed = true;
+      cleanupListeners();
+
+      const secondsSpent = (Date.now() - adStartTime) / 1000;
+
+      if (secondsSpent >= 5) {
+        const eng = engineRef.current;
+        hasRevivedThisRunRef.current = true;
+        setHasRevivedThisRun(true);
+        setIsWaitingForReviveAd(false);
+
+        // Revive player and continue current score (+1 Extra Life)
+        eng.player.x = 96;
+        eng.player.y = 260;
+        eng.player.vx = 0;
+        eng.player.vy = -3.5;
+        eng.player.angle = 0;
+        eng.isFastFalling = false;
+        eng.morphGrace = 150;
+        eng.shieldActive = true;
+        eng.shieldTimer = 300; // 5s protective shield on revive
+        eng.screenShake = 0;
+
+        // Push nearby obstacles forward so the revived player has safe space
+        for (const obs of eng.obstacles) {
+          if (obs.x > eng.player.x - 90 && obs.x < eng.player.x + 220) {
+            obs.x += 220;
+          }
+        }
+
+        eng.floatingTexts.push({
+          x: eng.player.x + 30,
+          y: eng.player.y - 30,
+          text: TRANSLATIONS[langRef.current].revivedAlert,
+          life: 1.4,
+          color: '#34d399',
+        });
+
+        eng.gameState = 'PLAYING';
+        setIsFastFalling(false);
+        setIsShieldActive(true);
+        setShieldRemainingPct(1);
+        setGameState('PLAYING');
+        sound.playShieldPickup();
+        showToastMessage('Reward Claimed!', 'success', 3500);
+      } else {
+        // Returned in less than 5 seconds: do NOT grant reward
+        setIsWaitingForReviveAd(false);
+        sound.playGameOver();
+        showToastMessage('Ad not completed! Please watch the ad to get reward.', 'warning', 4000);
+      }
+    };
+
+    const onReturnFocus = () => {
+      verifyAndCompleteRevive();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        hasLeftWindow = true;
+      } else if (document.visibilityState === 'visible') {
+        verifyAndCompleteRevive();
+      }
+    };
+
+    window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('focus', onReturnFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }, [isWaitingForReviveAd, openMonetagDirectLink, showToastMessage]);
+
+  // Rewarded Free Shield (+1 Invincibility Shield for next game) in Main Menu with 5s Time-Based Verification
+  const handleGetFreeShieldWatchAd = useCallback(() => {
+    if (hasFreeShieldNextGameRef.current || isWaitingForShieldAd) return;
+    const adStartTime = Date.now();
+    setIsWaitingForShieldAd(true);
+    openMonetagDirectLink();
+
+    let completed = false;
+    let hasLeftWindow = false;
+
+    const cleanupListeners = () => {
+      window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('focus', onReturnFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+
+    const onWindowBlur = () => {
+      hasLeftWindow = true;
+    };
+
+    const verifyAndGrantShield = () => {
+      if (completed) return;
+      const elapsedMs = Date.now() - adStartTime;
+      // Ignore immediate focus event fired by the button click itself before the ad tab opens
+      if (!hasLeftWindow && elapsedMs < 400) return;
+
+      completed = true;
+      cleanupListeners();
+
+      const secondsSpent = (Date.now() - adStartTime) / 1000;
+
+      if (secondsSpent >= 5) {
+        hasFreeShieldNextGameRef.current = true;
+        setHasFreeShieldNextGame(true);
+        setIsWaitingForShieldAd(false);
+        sound.playShieldPickup();
+        showToastMessage('Reward Claimed!', 'success', 3500);
+      } else {
+        // Returned in less than 5 seconds: do NOT grant reward
+        setIsWaitingForShieldAd(false);
+        sound.playGameOver();
+        showToastMessage('Ad not completed! Please watch the ad to get reward.', 'warning', 4000);
+      }
+    };
+
+    const onReturnFocus = () => {
+      verifyAndGrantShield();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        hasLeftWindow = true;
+      } else if (document.visibilityState === 'visible') {
+        verifyAndGrantShield();
+      }
+    };
+
+    window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('focus', onReturnFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }, [isWaitingForShieldAd, openMonetagDirectLink, showToastMessage]);
 
   // Start / Restart game
   const startGame = useCallback(() => {
@@ -957,15 +1185,26 @@ export function FlappyTetrisCanvas() {
     eng.displayedProgress = 0;
     eng.highScoreFlashTriggered = false;
     eng.shieldPowerups = [];
-    eng.shieldActive = false;
-    eng.shieldTimer = 0;
+
+    // Apply +1 Free Invincibility Shield if unlocked from Main Menu Rewarded Ad
+    const activateBonusShield = hasFreeShieldNextGameRef.current;
+    hasFreeShieldNextGameRef.current = false;
+    setHasFreeShieldNextGame(false);
+
+    eng.shieldActive = activateBonusShield;
+    eng.shieldTimer = activateBonusShield ? 900 : 0;
     eng.gameState = 'PLAYING';
+
+    // Reset per-game Revive state
+    hasRevivedThisRunRef.current = false;
+    setHasRevivedThisRun(false);
+    setIsWaitingForReviveAd(false);
 
     setCurrentScore(0);
     setCurrentCombo(1);
     setCurrentSpeed(1.95);
     setIsFastFalling(false);
-    setIsShieldActive(false);
+    setIsShieldActive(activateBonusShield);
     setShieldRemainingPct(1);
     setActiveShape(startShape);
     setActiveRot(0);
@@ -1008,6 +1247,14 @@ export function FlappyTetrisCanvas() {
     spawnObstacle(400 + 100, 0);
     spawnObstacle(400 + 100 + getObstacleSpacing(0), 1);
   }, [spawnObstacle]);
+
+  // Play Again button handler on Game Over screen: triggers Monetag Vignette every 3rd Game Over
+  const handlePlayAgainFromGameOver = useCallback(() => {
+    if (gameOverCountRef.current > 0 && gameOverCountRef.current % 3 === 0) {
+      triggerMonetagVignette();
+    }
+    startGame();
+  }, [startGame, triggerMonetagVignette]);
 
   // Main game loop in canvas
   useEffect(() => {
@@ -2493,10 +2740,21 @@ export function FlappyTetrisCanvas() {
         </div>
       )}
 
-      {/* General Notification Toast */}
+      {/* General Notification Toast (Supports Info, Success, and Warning styles) */}
       {generalToast && (
-        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 bg-slate-900/95 border border-cyan-400 text-cyan-200 font-bold text-xs rounded-xl shadow-[0_0_20px_rgba(6,182,212,0.4)] flex items-center gap-2 backdrop-blur animate-bounce">
-          <span>✨</span>
+        <div
+          id="general-notification-toast"
+          className={`absolute top-14 left-1/2 -translate-x-1/2 z-50 max-w-[90%] px-3.5 py-2 font-bold text-xs rounded-xl flex items-center gap-2 backdrop-blur text-center animate-bounce ${
+            generalToastType === 'warning'
+              ? 'bg-rose-950/95 border border-rose-400 text-rose-200 shadow-[0_0_22px_rgba(244,63,94,0.55)]'
+              : generalToastType === 'success'
+              ? 'bg-emerald-950/95 border border-emerald-400 text-emerald-200 shadow-[0_0_22px_rgba(52,211,153,0.55)]'
+              : 'bg-slate-900/95 border border-cyan-400 text-cyan-200 shadow-[0_0_20px_rgba(6,182,212,0.4)]'
+          }`}
+        >
+          <span>
+            {generalToastType === 'warning' ? '⚠️' : generalToastType === 'success' ? '✅' : '✨'}
+          </span>
           <span>{generalToast}</span>
         </div>
       )}
@@ -2925,10 +3183,31 @@ export function FlappyTetrisCanvas() {
             </div>
           </div>
 
-          <div className="text-xs text-amber-300 mb-3 font-bold flex items-center gap-1.5">
+          <div className="text-xs text-amber-300 mb-2 font-bold flex items-center gap-1.5">
             <span>🏆 {t.highScorePrefix}</span>
             <span className="text-sm text-yellow-300">{highScore}</span>
           </div>
+
+          {/* Main Menu Rewarded Direct Link Button: GET FREE SHIELD */}
+          <button
+            id="get-free-shield-btn"
+            type="button"
+            onClick={handleGetFreeShieldWatchAd}
+            disabled={hasFreeShieldNextGame || isWaitingForShieldAd}
+            className={`w-full max-w-xs py-2.5 px-4 mb-2 rounded-full font-extrabold text-xs uppercase tracking-wider border transition active:scale-95 flex items-center justify-center gap-1.5 shadow-md ${
+              hasFreeShieldNextGame
+                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-[0_0_15px_rgba(52,211,153,0.4)]'
+                : 'bg-cyan-500/20 hover:bg-cyan-500/30 border-cyan-400 text-cyan-200 shadow-[0_0_18px_rgba(6,182,212,0.45)] animate-pulse'
+            }`}
+          >
+            <span>
+              {hasFreeShieldNextGame
+                ? t.freeShieldReadyBtn
+                : isWaitingForShieldAd
+                ? '⏳ ...'
+                : t.getFreeShieldBtn}
+            </span>
+          </button>
 
           <button
             id="start-game-btn"
@@ -3237,10 +3516,23 @@ export function FlappyTetrisCanvas() {
             )}
           </div>
 
+          {/* Rewarded Direct Link Button: REVIVE (WATCH AD) - 1x per game */}
+          {!hasRevivedThisRun && (
+            <button
+              id="revive-watch-ad-btn"
+              type="button"
+              onClick={handleReviveWatchAd}
+              disabled={isWaitingForReviveAd}
+              className="w-full max-w-xs py-3 px-6 rounded-full font-black text-sm uppercase tracking-widest text-slate-950 bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 shadow-[0_0_25px_rgba(52,211,153,0.65)] active:scale-95 transition mb-2 flex items-center justify-center gap-1.5 animate-pulse"
+            >
+              <span>{isWaitingForReviveAd ? t.revivingWaitText : t.reviveWatchAdBtn}</span>
+            </button>
+          )}
+
           <button
             id="restart-game-btn"
             type="button"
-            onClick={startGame}
+            onClick={handlePlayAgainFromGameOver}
             className="w-full max-w-xs py-3 px-6 rounded-full font-black text-sm uppercase tracking-widest text-white bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-400 hover:to-pink-500 shadow-[0_0_25px_rgba(244,63,94,0.6)] active:scale-95 transition mb-2"
           >
             {t.playAgainBtn}

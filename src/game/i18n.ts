@@ -103,6 +103,12 @@ export interface Translations {
   legalLink: string;
   privacyPolicy: string;
   termsOfService: string;
+  reviveWatchAdBtn: string;
+  revivingWaitText: string;
+  revivedAlert: string;
+  getFreeShieldBtn: string;
+  freeShieldReadyBtn: string;
+  freeShieldGrantedToast: string;
 }
 
 export const LANGUAGE_OPTIONS: { id: Language; name: string; code: string; flag: string }[] = [
@@ -215,6 +221,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     legalLink: 'Privacy & Terms',
     privacyPolicy: 'Privacy Policy',
     termsOfService: 'Terms & Conditions',
+    reviveWatchAdBtn: '❤️ REVIVE (WATCH AD)',
+    revivingWaitText: '⏳ RETURN TO GAME TO REVIVE...',
+    revivedAlert: '+1 EXTRA LIFE!',
+    getFreeShieldBtn: '🛡️ GET FREE SHIELD',
+    freeShieldReadyBtn: '✓ FREE SHIELD READY (+1)',
+    freeShieldGrantedToast: '🛡️ +1 Free Invincibility Shield ready for your next game!',
   },
   tl: {
     gameTitle: 'BLOCKY FLAP',
@@ -318,6 +330,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     legalLink: 'Privacy at Tuntunin',
     privacyPolicy: 'Patakaran sa Privacy',
     termsOfService: 'Mga Tuntunin at Kundisyon',
+    reviveWatchAdBtn: '❤️ REVIVE (WATCH AD)',
+    revivingWaitText: '⏳ BUMALIK SA LARO PARA MA-REVIVE...',
+    revivedAlert: '+1 EXTRA LIFE!',
+    getFreeShieldBtn: '🛡️ GET FREE SHIELD',
+    freeShieldReadyBtn: '✓ HANDA NA ANG FREE SHIELD (+1)',
+    freeShieldGrantedToast: '🛡️ +1 Libreng Invincibility Shield para sa susunod mong laro!',
   },
   es: {
     gameTitle: 'BLOCKY FLAP',
@@ -421,6 +439,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     legalLink: 'Privacidad y Términos',
     privacyPolicy: 'Política de Privacidad',
     termsOfService: 'Términos y Condiciones',
+    reviveWatchAdBtn: '❤️ REVIVE (WATCH AD)',
+    revivingWaitText: '⏳ VUELVE AL JUEGO PARA REVIVIR...',
+    revivedAlert: '¡+1 VIDA EXTRA!',
+    getFreeShieldBtn: '🛡️ GET FREE SHIELD',
+    freeShieldReadyBtn: '✓ ESCUDO GRATIS LISTO (+1)',
+    freeShieldGrantedToast: '🛡️ ¡+1 Escudo de Invencibilidad listo para tu próxima partida!',
   },
   ja: {
     gameTitle: 'BLOCKY FLAP',
@@ -524,5 +548,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     legalLink: '利用規約・プライバシー',
     privacyPolicy: 'プライバシーポリシー',
     termsOfService: '利用規約',
+    reviveWatchAdBtn: '❤️ REVIVE (WATCH AD)',
+    revivingWaitText: '⏳ ゲームに戻ると復活します...',
+    revivedAlert: '+1 エクストラライフ！',
+    getFreeShieldBtn: '🛡️ GET FREE SHIELD',
+    freeShieldReadyBtn: '✓ 無料シールド準備完了 (+1)',
+    freeShieldGrantedToast: '🛡️ 次のプレイで使える無敵シールド(+1)を獲得しました！',
   },
 };
