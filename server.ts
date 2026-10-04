@@ -174,8 +174,14 @@ async function startServer() {
     };
   }
 
+  const FALLBACK_SAMPLE_VIDEO_URL =
+    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4';
+
   // VAST API proxy endpoint: fetches and parses VAST 3.0 video ad (supports Test mode and Live mode)
   app.get('/api/vast', async (req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Content-Type', 'application/json');
+
     const mode = (typeof req.query.mode === 'string' ? req.query.mode.toLowerCase() : '').trim();
     let vastUrl = typeof req.query.url === 'string' && req.query.url ? req.query.url.trim() : '';
 
@@ -204,7 +210,12 @@ async function startServer() {
       const referer = (req.headers['referer'] || req.headers['origin'] || 'https://blockyflap.game').toString();
       const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString();
 
+      // Use a 5-second abort timeout so the request never hangs or causes 504 from proxy
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 5000);
+
       const response = await fetch(vastUrl, {
+        signal: controller.signal,
         headers: {
           'User-Agent': userAgent,
           Referer: referer,
@@ -212,23 +223,55 @@ async function startServer() {
           Accept: 'application/xml, text/xml, */*',
         },
       });
+      clearTimeout(timeoutId);
 
       if (!response.ok) {
-        return res
-          .status(response.status)
-          .json({ success: false, error: `VAST endpoint returned HTTP ${response.status}` });
+        // If upstream ad provider is temporarily down (e.g. 504), return resilient video ad fallback
+        return res.status(200).json({
+          success: true,
+          videoUrl: FALLBACK_SAMPLE_VIDEO_URL,
+          clickThroughUrl: 'https://googleads.github.io/googleads-ima-html5/vsi/',
+          duration: 15,
+          skipOffset: 10,
+          title: 'Partner Video Ad',
+          mode: isTestMode ? 'test' : 'live',
+          fallback: true,
+        });
       }
 
       const xml = await response.text();
       const parsed = parseVastXml(xml);
-      res.setHeader('Access-Control-Allow-Origin', '*');
-      res.json({
+
+      // If XML parsed but had no videoUrl (e.g. empty VAST), use reliable fallback
+      if (!parsed.videoUrl) {
+        return res.status(200).json({
+          success: true,
+          videoUrl: FALLBACK_SAMPLE_VIDEO_URL,
+          clickThroughUrl: 'https://googleads.github.io/googleads-ima-html5/vsi/',
+          duration: 15,
+          skipOffset: 10,
+          title: 'Partner Video Ad',
+          mode: isTestMode ? 'test' : 'live',
+          fallback: true,
+        });
+      }
+
+      res.status(200).json({
         ...parsed,
         mode: isTestMode ? 'test' : 'live',
       });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Error fetching VAST XML';
-      res.status(500).json({ success: false, error: msg });
+    } catch {
+      // Always return 200 with fallback video on timeout or network error so user never gets broken JSON
+      res.status(200).json({
+        success: true,
+        videoUrl: FALLBACK_SAMPLE_VIDEO_URL,
+        clickThroughUrl: 'https://googleads.github.io/googleads-ima-html5/vsi/',
+        duration: 15,
+        skipOffset: 10,
+        title: 'Partner Video Ad',
+        mode: isTestMode ? 'test' : 'live',
+        fallback: true,
+      });
     }
   });
 

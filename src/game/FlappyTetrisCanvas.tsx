@@ -15,8 +15,6 @@ import {
   BookOpen,
   Shield,
   FileText,
-  Maximize2,
-  Minimize2,
 } from 'lucide-react';
 import { sound } from './audio';
 import {
@@ -734,14 +732,6 @@ export function FlappyTetrisCanvas() {
       rotation: 0,
       angle: 0,
     },
-    playerTrail: [] as Array<{
-      x: number;
-      y: number;
-      angle: number;
-      shape: TetrominoType;
-      rotation: number;
-      alpha: number;
-    }>,
     obstacles: [] as Obstacle[],
     particles: [] as Particle[],
     floatingTexts: [] as FloatingText[],
@@ -868,21 +858,6 @@ export function FlappyTetrisCanvas() {
     eng.player.vx = 2.8;
     eng.bgBirdScrollX += 4.5;
     sound.playFlap();
-
-    const activeTheme = themeRef.current;
-    for (let i = 0; i < 8; i++) {
-      eng.particles.push({
-        x: eng.player.x - 14 + (Math.random() - 0.5) * 8,
-        y: eng.player.y + 4 + (Math.random() - 0.5) * 14,
-        vx: -(eng.speed + 1.8 + Math.random() * 2.4),
-        vy: 0.8 + Math.random() * 2.0,
-        life: 0.65,
-        decay: 0.04,
-        color: activeTheme.sparkPalette[Math.floor(Math.random() * activeTheme.sparkPalette.length)],
-        size: 3 + Math.random() * 2,
-        type: 'spark',
-      });
-    }
   }, []);
 
   // Rotate action
@@ -1129,7 +1104,6 @@ export function FlappyTetrisCanvas() {
     eng.player.vy = 0;
     eng.player.gravity = 0.19;
     eng.player.jump = -5.5;
-    eng.playerTrail = [];
     eng.bgCamY = 280;
     eng.bgBirdScrollX = 0;
     eng.wallOffsetY = 0;
@@ -1319,59 +1293,6 @@ export function FlappyTetrisCanvas() {
         eng.player.x = Math.max(82, Math.min(126, eng.player.x + eng.player.vx));
 
         eng.player.angle = Math.min(Math.PI / 4, Math.max(-Math.PI / 5, eng.player.vy * 0.055 - (eng.player.vx || 0) * 0.03));
-
-        // Update Tetris Bird Afterimage Flight Trail (streams leftward at world speed to show forward flight trajectory)
-        if (eng.frames % 2 === 0) {
-          eng.playerTrail.push({
-            x: eng.player.x,
-            y: eng.player.y,
-            angle: eng.player.angle,
-            shape: eng.player.shape,
-            rotation: eng.player.rotation,
-            alpha: 0.42,
-          });
-          if (eng.playerTrail.length > 8) {
-            eng.playerTrail.shift();
-          }
-        }
-        for (let i = eng.playerTrail.length - 1; i >= 0; i--) {
-          const tr = eng.playerTrail[i];
-          tr.x -= eng.speed * 1.25;
-          tr.alpha -= 0.048;
-          if (tr.alpha <= 0) {
-            eng.playerTrail.splice(i, 1);
-          }
-        }
-
-        // Continuous forward flight slipstream spark
-        if (eng.frames % 4 === 0) {
-          eng.particles.push({
-            x: eng.player.x - 16,
-            y: eng.player.y + (Math.random() - 0.5) * 18,
-            vx: -(eng.speed * 1.3 + 1.2),
-            vy: (Math.random() - 0.5) * 0.5,
-            life: 0.45,
-            decay: 0.05,
-            color: TETROMINOES[eng.player.shape].color,
-            size: 2,
-            type: 'block',
-          });
-        }
-
-        // Fast Fall thruster particles
-        if (eng.isFastFalling && eng.frames % 2 === 0) {
-          eng.particles.push({
-            x: eng.player.x + (Math.random() - 0.5) * 16,
-            y: eng.player.y + 10,
-            vx: (Math.random() - 0.5) * 1.5,
-            vy: -(2.8 + Math.random() * 3.2),
-            life: 0.65,
-            decay: 0.045,
-            color: Math.random() > 0.4 ? '#38bdf8' : '#60a5fa',
-            size: 2.5 + Math.random() * 3,
-            type: 'spark',
-          });
-        }
 
         // Ceiling and Ground bounds
         if (eng.player.y - 18 <= 12) {
@@ -2007,71 +1928,13 @@ export function FlappyTetrisCanvas() {
         ctx.restore();
       });
 
-      // 4.8 Tetris Bird Flight Afterimage Trail & Slipstream Wind Lines ("ang ibon na Tetris ang mukhang gumagalaw")
+      // 5. Active Falling Block with 3D Bevel and Morph Halo
       const piece = TETROMINOES[eng.player.shape];
       const rotCoords = piece.rotations[eng.player.rotation];
 
-      if (eng.gameState === 'PLAYING') {
-        // Render glowing parabolic afterimage ghosts trailing behind the Tetris bird
-        eng.playerTrail.forEach((tr) => {
-          const trPiece = TETROMINOES[tr.shape];
-          const trCoords = trPiece.rotations[tr.rotation];
-          ctx.save();
-          ctx.translate(tr.x, tr.y);
-          ctx.rotate(tr.angle);
-          ctx.globalAlpha = Math.max(0, tr.alpha * 0.55);
-          ctx.fillStyle = trPiece.color;
-          ctx.strokeStyle = trPiece.color;
-          ctx.lineWidth = 1;
-          trCoords.forEach((pt) => {
-            const bx = pt.x * CELL_SIZE - CELL_SIZE / 2;
-            const by = pt.y * CELL_SIZE - CELL_SIZE / 2;
-            ctx.fillRect(bx + 2, by + 2, CELL_SIZE - 4, CELL_SIZE - 4);
-            ctx.strokeRect(bx + 1, by + 1, CELL_SIZE - 2, CELL_SIZE - 2);
-          });
-          ctx.restore();
-        });
-
-        // Render aerodynamic horizontal wind slipstream lines behind the Tetris bird
-        ctx.save();
-        ctx.strokeStyle = piece.color;
-        ctx.shadowColor = piece.glowColor;
-        ctx.shadowBlur = 8;
-        ctx.lineWidth = 1.5;
-        for (let wLine = -1; wLine <= 1; wLine++) {
-          const lineY = eng.player.y + wLine * 13;
-          const lineLen = 22 + eng.speed * 6 + ((eng.frames * 3 + wLine * 19) % 14);
-          const startX = eng.player.x - 18;
-          ctx.globalAlpha = 0.38 - Math.abs(wLine) * 0.08;
-          ctx.beginPath();
-          ctx.moveTo(startX, lineY);
-          ctx.lineTo(startX - lineLen, lineY - eng.player.vy * 1.8);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-
-      // 5. Player with 3D Bevel and Morph Halo
       ctx.save();
       ctx.translate(eng.player.x, eng.player.y);
       ctx.rotate(eng.player.angle);
-
-      // Fast Fall diving speed streaks & thruster aura
-      if (eng.isFastFalling) {
-        ctx.save();
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = 2.5;
-        ctx.shadowColor = '#0284c7';
-        ctx.shadowBlur = 14;
-        for (let s = -14; s <= 14; s += 7) {
-          ctx.beginPath();
-          ctx.moveTo(s, -10);
-          ctx.lineTo(s, -26 - Math.sin(eng.frames * 0.5 + s) * 7);
-          ctx.globalAlpha = 0.65;
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
 
       if (eng.morphGrace > 0) {
         ctx.beginPath();
@@ -2522,9 +2385,7 @@ export function FlappyTetrisCanvas() {
       {/* Top HUD Bar */}
       <div
         id="game-hud-bar"
-        className={`absolute top-0 left-0 w-full pl-3.5 sm:pl-4 pt-[max(0.75rem,env(safe-area-inset-top))] ${
-          gameState === 'PLAYING' || gameState === 'PAUSED' ? 'pr-24 sm:pr-28' : 'pr-14'
-        } flex justify-between items-center z-10 pointer-events-none`}
+        className="absolute top-0 left-0 w-full pl-3.5 sm:pl-4 pr-14 pt-[max(0.75rem,env(safe-area-inset-top))] flex justify-between items-center z-10 pointer-events-none"
       >
         <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto min-w-0 flex-shrink">
           {/* Score Badge */}
@@ -2672,30 +2533,6 @@ export function FlappyTetrisCanvas() {
           </button>
         </div>
       </div>
-
-      {/* Dedicated Floating Fullscreen Button (Always accessible on all screens) */}
-      <button
-        id="floating-fullscreen-btn"
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          toggleFullscreen();
-        }}
-        title={isFullscreen ? t.fullscreenExit : t.fullscreenEnter}
-        style={{
-          position: 'absolute',
-          top: 'max(12px, env(safe-area-inset-top))',
-          right: gameState === 'PLAYING' || gameState === 'PAUSED' ? '46px' : '12px',
-          zIndex: 9999,
-        }}
-        className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full border flex items-center justify-center transition text-xs sm:text-sm font-black shadow-lg pointer-events-auto shrink-0 select-none ${
-          isFullscreen
-            ? 'bg-cyan-500/25 border-cyan-400 text-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.6)] ring-2 ring-cyan-400/50 scale-105'
-            : 'bg-slate-900/90 border-slate-700 hover:border-slate-500 text-slate-100 hover:text-white shadow-[0_0_10px_rgba(0,0,0,0.5)] active:scale-95'
-        }`}
-      >
-        {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-cyan-300" /> : <Maximize2 className="w-3.5 h-3.5 text-slate-200" />}
-      </button>
 
       {/* Dedicated Permanent Pause Button (position: absolute; z-index: 9999) */}
       {(gameState === 'PLAYING' || gameState === 'PAUSED') && (
@@ -3719,24 +3556,6 @@ export function FlappyTetrisCanvas() {
               >
                 {isSoundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
                 <span>{isSoundOn ? t.soundOn : t.soundOff}</span>
-              </button>
-            </div>
-
-            {/* Fullscreen Setting Row */}
-            <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-400">FULLSCREEN MODE</span>
-              <button
-                id="settings-fullscreen-btn"
-                type="button"
-                onClick={toggleFullscreen}
-                className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 transition ${
-                  isFullscreen
-                    ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300 shadow-[0_0_10px_rgba(6,182,212,0.3)]'
-                    : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
-                }`}
-              >
-                {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-                <span>{isFullscreen ? t.fullscreenExit : t.fullscreenEnter}</span>
               </button>
             </div>
 

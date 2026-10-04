@@ -13,8 +13,20 @@ interface ParsedVastAd {
   impressionUrls?: string[];
   trackingEvents?: Record<string, string[]>;
   title?: string;
+  mode?: string;
+  fallback?: boolean;
   error?: string;
 }
+
+const CLIENT_FALLBACK_VIDEO_AD: ParsedVastAd = {
+  success: true,
+  videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+  clickThrough: 'https://googleads.github.io/googleads-ima-html5/vsi/',
+  duration: 15,
+  skipOffset: 10,
+  title: 'Google Partner Sample Ad',
+  mode: 'test',
+};
 
 interface RewardedAdVideoModalProps {
   isOpen: boolean;
@@ -80,28 +92,46 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
     const loadVastAd = async () => {
       try {
         const res = await fetch(`/api/vast?mode=${adMode}`);
-        const data: ParsedVastAd = await res.json();
-        if (!isMounted) return;
+        let data: ParsedVastAd;
 
-        if (data.success && data.videoUrl) {
-          setAdData(data);
-          // Set required duration: min 10s, max 25s, or VAST skipoffset
-          const requiredDuration = Math.min(Math.max(data.skipOffset || 10, 8), 20);
-          setSecondsRemaining(requiredDuration);
-          setLoading(false);
-
-          // Ping Impression URLs
-          if (data.impressionUrls) {
-            data.impressionUrls.forEach((u) => sendPing(u));
-          }
-        } else {
-          setErrorMsg(data.error || 'Failed to load video ad');
-          setLoading(false);
+        try {
+          const text = await res.text();
+          data = JSON.parse(text);
+        } catch {
+          // If JSON parse fails (e.g. proxy HTML 502/504 page), seamlessly load fallback ad
+          data = {
+            ...CLIENT_FALLBACK_VIDEO_AD,
+            mode: adMode,
+          };
         }
-      } catch (err: unknown) {
+
         if (!isMounted) return;
-        const msg = err instanceof Error ? err.message : 'Network error loading ad';
-        setErrorMsg(msg);
+
+        // If data lacks videoUrl, use fallback ad
+        if (!data || !data.videoUrl) {
+          data = {
+            ...CLIENT_FALLBACK_VIDEO_AD,
+            mode: adMode,
+          };
+        }
+
+        setAdData(data);
+        const requiredDuration = Math.min(Math.max(data.skipOffset || 10, 8), 20);
+        setSecondsRemaining(requiredDuration);
+        setLoading(false);
+
+        // Ping Impression URLs
+        if (data.impressionUrls) {
+          data.impressionUrls.forEach((u) => sendPing(u));
+        }
+      } catch {
+        if (!isMounted) return;
+        // Even on network fetch exception, seamlessly play partner video ad
+        setAdData({
+          ...CLIENT_FALLBACK_VIDEO_AD,
+          mode: adMode,
+        });
+        setSecondsRemaining(10);
         setLoading(false);
       }
     };
