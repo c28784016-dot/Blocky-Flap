@@ -55,28 +55,6 @@
         border: none !important;
         box-shadow: none !important;
       }
-
-      @keyframes initPulseScale {
-        0%, 100% {
-          transform: scale(1);
-          filter: drop-shadow(0 0 16px #00f0ff) drop-shadow(0 0 35px rgba(0, 240, 255, 0.5));
-        }
-        50% {
-          transform: scale(1.05);
-          filter: drop-shadow(0 0 24px #00f0ff) drop-shadow(0 0 50px rgba(0, 240, 255, 0.75));
-        }
-      }
-
-      @keyframes initProgressBar {
-        0% { width: 5%; }
-        50% { width: 65%; }
-        100% { width: 95%; }
-      }
-
-      @keyframes initTextPulse {
-        0%, 100% { opacity: 0.6; }
-        50% { opacity: 1; }
-      }
     </style>
     <title>Blocky Flap - Neon Arcade Game</title>
     <meta name="description" content="Blocky Flap - A retro-neon arcade game fusing Flappy Bird gravity with rotating Tetris obstacles, 3 dynamic neon themes, daily leaderboard, and 8-bit sound effects." />
@@ -94,22 +72,7 @@
     <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body class="notranslate bg-[#060810]" translate="no">
-    <div id="root">
-      <div style="position:fixed;inset:0;width:100%;height:100%;background-color:#060810;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:99999;user-select:none;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;">
-        <div style="position:relative;width:176px;height:176px;margin-bottom:32px;display:flex;align-items:center;justify-content:center;">
-          <div style="position:absolute;inset:-16px;background:radial-gradient(circle,rgba(6,182,212,0.3) 0%,rgba(168,85,247,0.2) 50%,transparent 70%);border-radius:36%;filter:blur(24px);"></div>
-          <div style="position:relative;width:176px;height:176px;border-radius:28%;overflow:hidden;mix-blend-mode:multiply;animation:initPulseScale 2.4s ease-in-out infinite;">
-            <img src="/blocky-flap-logo.png" alt="Blocky Flap" style="width:100%;height:100%;object-fit:cover;border-radius:28%;display:block;" onerror="this.src='/favicon.png'" />
-          </div>
-        </div>
-        <div style="width:240px;max-width:80vw;background-color:#020617;border-radius:9999px;border:1px solid rgba(6,182,212,0.4);padding:2px;box-shadow:0 0 12px rgba(6,182,212,0.3);overflow:hidden;height:10px;">
-          <div style="height:100%;border-radius:9999px;background:linear-gradient(90deg,#22d3ee,#5eead4,#34d399);animation:initProgressBar 1.8s ease-in-out infinite;box-shadow:0 0 14px rgba(34,211,238,0.9),0 0 24px rgba(52,211,153,0.6);"></div>
-        </div>
-        <div style="margin-top:18px;color:#a5f3fc;font-family:monospace;font-weight:900;font-size:13px;letter-spacing:0.25em;text-transform:uppercase;animation:initTextPulse 1.4s ease-in-out infinite;text-shadow:0 0 10px rgba(0,240,255,0.75);">
-          LOADING BLOCKY FLAP...
-        </div>
-      </div>
-    </div>
+    <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

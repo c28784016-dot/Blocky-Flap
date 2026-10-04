@@ -64,12 +64,11 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
           {/* Subtle radial neon glow aura behind the logo */}
           <div className="absolute -inset-4 bg-gradient-to-r from-cyan-500/25 via-teal-400/20 to-purple-500/25 rounded-[36%] blur-2xl animate-pulse" />
 
-          {/* Logo container with rounded squircle inner crop and multiply blend to eliminate any white background */}
+          {/* Logo container with rounded squircle inner crop and transparent background to eliminate any white borders */}
           <div
             className="relative w-44 h-44 sm:w-52 sm:h-52 rounded-[28%] overflow-hidden flex items-center justify-center animate-pulse-scale"
             style={{
-              // Mix-blend-mode multiply to blend into dark screen as requested
-              mixBlendMode: 'multiply',
+              background: 'transparent',
               filter: 'drop-shadow(0 0 18px #00f0ff) drop-shadow(0 0 35px rgba(0, 240, 255, 0.55))',
             }}
           >
@@ -77,10 +76,12 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
               src="/blocky-flap-logo.png"
               alt="Blocky Flap Logo"
               className="w-full h-full object-cover select-none pointer-events-none rounded-[28%]"
+              style={{
+                background: 'transparent',
+              }}
               onError={(e) => {
-                // Fallback to jpg if needed with inner crop
-                (e.currentTarget as HTMLImageElement).src =
-                  '/assets/images/blocky_flap_icon_1790160774884.jpg';
+                // Fallback to clean logo
+                (e.currentTarget as HTMLImageElement).src = '/favicon.png';
               }}
             />
           </div>
