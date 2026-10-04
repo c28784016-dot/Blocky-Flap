@@ -32,3 +32,19 @@ html, body, #root {
 .animate-shake {
   animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
 }
+
+@keyframes pulseScale {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 16px #00f0ff) drop-shadow(0 0 32px rgba(0, 240, 255, 0.45));
+  }
+  50% {
+    transform: scale(1.05);
+    filter: drop-shadow(0 0 24px #00f0ff) drop-shadow(0 0 48px rgba(0, 240, 255, 0.7));
+  }
+}
+
+.animate-pulse-scale {
+  animation: pulseScale 2.4s ease-in-out infinite;
+}
+
