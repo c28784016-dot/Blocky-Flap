@@ -2479,11 +2479,15 @@ export function FlappyTetrisCanvas() {
     <div
       id="blocky-flap-wrapper"
       ref={wrapperRef}
-      className={`relative w-full ${
-        isFullscreen
-          ? 'fixed inset-0 z-50 max-w-none w-screen h-screen max-h-screen rounded-none border-0 shadow-none'
-          : `max-w-[440px] h-[640px] max-h-[96vh] rounded-2xl border ${currentTheme.containerBorderClass} ${currentTheme.containerShadowClass}`
-      } flex flex-col items-center justify-center bg-gradient-to-b ${currentTheme.bgGradientClass} overflow-hidden select-none transition-all duration-300 ${
+      style={{
+        width: '100%',
+        height: '100vh',
+        margin: 0,
+        borderRadius: 0,
+        border: 'none',
+        boxShadow: 'none',
+      }}
+      className={`relative w-full h-full min-h-screen h-[100dvh] m-0 p-0 border-0 rounded-none shadow-none flex flex-col items-center justify-center bg-gradient-to-b ${currentTheme.bgGradientClass} overflow-hidden select-none transition-colors duration-300 ${
         isShaking ? 'animate-shake' : ''
       }`}
     >
@@ -2492,9 +2496,7 @@ export function FlappyTetrisCanvas() {
         ref={canvasRef}
         width={400}
         height={640}
-        className={`block cursor-pointer transition-all ${
-          isFullscreen ? 'h-full max-h-screen w-auto max-w-full aspect-[400/640]' : 'w-full h-full'
-        }`}
+        className="w-full h-full max-h-screen max-w-full aspect-[400/640] object-contain block cursor-pointer transition-all"
         onPointerDown={(e) => {
           e.preventDefault();
           if (gameState === 'START') startGame();
@@ -2520,7 +2522,7 @@ export function FlappyTetrisCanvas() {
       {/* Top HUD Bar */}
       <div
         id="game-hud-bar"
-        className={`absolute top-3 left-0 w-full pl-3 ${
+        className={`absolute top-0 left-0 w-full pl-3.5 sm:pl-4 pt-[max(0.75rem,env(safe-area-inset-top))] ${
           gameState === 'PLAYING' || gameState === 'PAUSED' ? 'pr-24 sm:pr-28' : 'pr-14'
         } flex justify-between items-center z-10 pointer-events-none`}
       >
@@ -2682,7 +2684,7 @@ export function FlappyTetrisCanvas() {
         title={isFullscreen ? t.fullscreenExit : t.fullscreenEnter}
         style={{
           position: 'absolute',
-          top: '12px',
+          top: 'max(12px, env(safe-area-inset-top))',
           right: gameState === 'PLAYING' || gameState === 'PAUSED' ? '46px' : '12px',
           zIndex: 9999,
         }}
@@ -2707,7 +2709,7 @@ export function FlappyTetrisCanvas() {
           title={t.pauseTooltip}
           style={{
             position: 'absolute',
-            top: '12px',
+            top: 'max(12px, env(safe-area-inset-top))',
             right: '12px',
             zIndex: 9999,
           }}
@@ -2787,7 +2789,7 @@ export function FlappyTetrisCanvas() {
       {gameState === 'PLAYING' && (
         <div
           id="touch-controls-container"
-          className="absolute bottom-5 left-0 w-full px-4 flex justify-between items-center pointer-events-none z-10"
+          className="absolute bottom-0 left-0 w-full px-4 sm:px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2 flex justify-between items-center pointer-events-none z-10"
         >
           {/* Left Thumb: Jump */}
           <button
@@ -2873,10 +2875,11 @@ export function FlappyTetrisCanvas() {
       {gameState === 'START' && (
         <div
           id="start-screen-overlay"
-          className="absolute inset-0 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-5 text-center z-20 overflow-y-auto"
+          className="absolute inset-0 w-full h-full bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-start sm:justify-center px-3.5 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center z-20 overflow-y-auto overscroll-contain"
         >
-          {/* Top Quick Bar */}
-          <div className="w-full max-w-xs flex items-center justify-between mb-2">
+          <div className="w-full max-w-sm my-auto flex flex-col items-center py-2">
+            {/* Top Quick Bar */}
+            <div className="w-full max-w-xs flex items-center justify-between mb-2">
             <button
               type="button"
               onClick={toggleSound}
@@ -3220,26 +3223,27 @@ export function FlappyTetrisCanvas() {
             {t.startBtn}
           </button>
 
-          {/* Start Screen Footer Legal Links */}
-          <div className="mt-3 flex items-center justify-center gap-2 text-[10px] text-slate-400">
-            <button
-              id="start-screen-legal-btn"
-              type="button"
-              onClick={() => setIsLegalOpen(true)}
-              className="hover:text-cyan-300 transition flex items-center gap-1 underline underline-offset-2 decoration-slate-700 hover:decoration-cyan-400"
-            >
-              <Shield className="w-3 h-3 text-cyan-400" />
-              <span>{t.legalLink}</span>
-            </button>
-            <span>•</span>
-            <button
-              id="start-screen-settings-link"
-              type="button"
-              onClick={() => setIsSettingsOpen(true)}
-              className="hover:text-slate-200 transition"
-            >
-              {t.settingsTitle}
-            </button>
+            {/* Start Screen Footer Legal Links */}
+            <div className="mt-3 flex items-center justify-center gap-2 text-[10px] text-slate-400">
+              <button
+                id="start-screen-legal-btn"
+                type="button"
+                onClick={() => setIsLegalOpen(true)}
+                className="hover:text-cyan-300 transition flex items-center gap-1 underline underline-offset-2 decoration-slate-700 hover:decoration-cyan-400"
+              >
+                <Shield className="w-3 h-3 text-cyan-400" />
+                <span>{t.legalLink}</span>
+              </button>
+              <span>•</span>
+              <button
+                id="start-screen-settings-link"
+                type="button"
+                onClick={() => setIsSettingsOpen(true)}
+                className="hover:text-slate-200 transition"
+              >
+                {t.settingsTitle}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -3248,9 +3252,10 @@ export function FlappyTetrisCanvas() {
       {gameState === 'PAUSED' && (
         <div
           id="pause-screen-overlay"
-          className="absolute inset-0 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-20 animate-fadeIn"
+          className="absolute inset-0 w-full h-full bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-start sm:justify-center px-3.5 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center z-20 overflow-y-auto overscroll-contain animate-fadeIn"
         >
-          <div className="w-16 h-16 rounded-full border-2 border-yellow-400/60 bg-yellow-500/10 flex items-center justify-center mb-3 shadow-[0_0_20px_rgba(250,204,21,0.4)]">
+          <div className="w-full max-w-sm my-auto flex flex-col items-center py-2">
+            <div className="w-16 h-16 rounded-full border-2 border-yellow-400/60 bg-yellow-500/10 flex items-center justify-center mb-3 shadow-[0_0_20px_rgba(250,204,21,0.4)]">
             <span className="text-3xl text-yellow-400 font-mono tracking-widest">||</span>
           </div>
 
@@ -3284,27 +3289,28 @@ export function FlappyTetrisCanvas() {
             {t.resumeBtn}
           </button>
 
-          {/* Action Row: Home & Settings */}
-          <div className="w-full max-w-xs grid grid-cols-2 gap-2">
-            <button
-              id="pause-home-btn"
-              type="button"
-              onClick={handleGoHome}
-              className="py-2.5 px-3 rounded-xl border border-sky-500/50 bg-sky-950/60 hover:bg-sky-900/80 text-sky-200 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 shadow-md"
-            >
-              <Home className="w-4 h-4 text-sky-400" />
-              <span>{t.homeBtn}</span>
-            </button>
+            {/* Action Row: Home & Settings */}
+            <div className="w-full max-w-xs grid grid-cols-2 gap-2">
+              <button
+                id="pause-home-btn"
+                type="button"
+                onClick={handleGoHome}
+                className="py-2.5 px-3 rounded-xl border border-sky-500/50 bg-sky-950/60 hover:bg-sky-900/80 text-sky-200 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 shadow-md"
+              >
+                <Home className="w-4 h-4 text-sky-400" />
+                <span>{t.homeBtn}</span>
+              </button>
 
-            <button
-              id="pause-settings-btn"
-              type="button"
-              onClick={() => setIsSettingsOpen(true)}
-              className="py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-900/80 hover:bg-slate-800 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 shadow-md"
-            >
-              <Settings className="w-4 h-4 text-slate-400" />
-              <span>{t.settingsTitle}</span>
-            </button>
+              <button
+                id="pause-settings-btn"
+                type="button"
+                onClick={() => setIsSettingsOpen(true)}
+                className="py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-900/80 hover:bg-slate-800 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 shadow-md"
+              >
+                <Settings className="w-4 h-4 text-slate-400" />
+                <span>{t.settingsTitle}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -3313,9 +3319,10 @@ export function FlappyTetrisCanvas() {
       {gameState === 'GAMEOVER' && (
         <div
           id="game-over-overlay"
-          className="absolute inset-0 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-5 text-center z-20 animate-fadeIn overflow-y-auto"
+          className="absolute inset-0 w-full h-full bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-start sm:justify-center px-3.5 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center z-20 overflow-y-auto overscroll-contain animate-fadeIn"
         >
-          <h2 className="text-3xl font-black text-rose-500 tracking-wider uppercase mb-1 drop-shadow-[0_0_15px_rgba(244,63,94,0.7)]">
+          <div className="w-full max-w-sm my-auto flex flex-col items-center py-2">
+            <h2 className="text-3xl font-black text-rose-500 tracking-wider uppercase mb-1 drop-shadow-[0_0_15px_rgba(244,63,94,0.7)]">
             {t.gameOverTitle}
           </h2>
           <p className="text-xs text-rose-300 mb-2.5">{t[deathReasonKey]}</p>
@@ -3535,27 +3542,28 @@ export function FlappyTetrisCanvas() {
             {t.playAgainBtn}
           </button>
 
-          {/* Action Row: Home & Settings */}
-          <div className="w-full max-w-xs grid grid-cols-2 gap-2">
-            <button
-              id="gameover-home-btn"
-              type="button"
-              onClick={handleGoHome}
-              className="py-2.5 px-3 rounded-xl border border-sky-500/50 bg-sky-950/60 hover:bg-sky-900/80 text-sky-200 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 shadow-md"
-            >
-              <Home className="w-4 h-4 text-sky-400" />
-              <span>{t.homeBtn}</span>
-            </button>
+            {/* Action Row: Home & Settings */}
+            <div className="w-full max-w-xs grid grid-cols-2 gap-2">
+              <button
+                id="gameover-home-btn"
+                type="button"
+                onClick={handleGoHome}
+                className="py-2.5 px-3 rounded-xl border border-sky-500/50 bg-sky-950/60 hover:bg-sky-900/80 text-sky-200 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 shadow-md"
+              >
+                <Home className="w-4 h-4 text-sky-400" />
+                <span>{t.homeBtn}</span>
+              </button>
 
-            <button
-              id="gameover-settings-btn"
-              type="button"
-              onClick={() => setIsSettingsOpen(true)}
-              className="py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-900/80 hover:bg-slate-800 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 shadow-md"
-            >
-              <Settings className="w-4 h-4 text-slate-400" />
-              <span>{t.settingsTitle}</span>
-            </button>
+              <button
+                id="gameover-settings-btn"
+                type="button"
+                onClick={() => setIsSettingsOpen(true)}
+                className="py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-900/80 hover:bg-slate-800 text-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 shadow-md"
+              >
+                <Settings className="w-4 h-4 text-slate-400" />
+                <span>{t.settingsTitle}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

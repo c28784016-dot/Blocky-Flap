@@ -10,6 +10,28 @@
     <meta name="85af58c821d503b52b245cfe0bbf72a4dc0b965a" content="85af58c821d503b52b245cfe0bbf72a4dc0b965a" />
     <style>
       /* Clean HUD Guarantee: Never allow any external ad overlay to cover Score, Pause, or Controls while actively playing */
+      html, body, #root {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background-color: #060810;
+      }
+
+      /* Edge-to-Edge full-screen UI without card borders or outer glow */
+      #blocky-flap-wrapper {
+        width: 100% !important;
+        height: 100vh !important;
+        height: 100dvh !important;
+        max-width: none !important;
+        max-height: none !important;
+        margin: 0 !important;
+        border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+      }
+
       body[data-game-state="PLAYING"] iframe:not([id^="game"]),
       body[data-game-state="PLAYING"] [id*="monetag"],
       body[data-game-state="PLAYING"] [id*="hilltop"],
