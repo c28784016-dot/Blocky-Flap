@@ -109,6 +109,24 @@ export interface Translations {
   getFreeShieldBtn: string;
   freeShieldReadyBtn: string;
   freeShieldGrantedToast: string;
+  videoAdTitle: string;
+  videoAdRewardRevive: string;
+  videoAdRewardShield: string;
+  videoAdSecondsRemaining: string;
+  videoAdRewardReady: string;
+  videoAdClaimBtn: string;
+  videoAdVisitSponsor: string;
+  videoAdCloseEarlyWarning: string;
+  videoAdKeepWatching: string;
+  videoAdCloseWithoutReward: string;
+  videoAdLoading: string;
+  fullscreenEnter: string;
+  fullscreenExit: string;
+  adModeTitle: string;
+  adModeTest: string;
+  adModeLive: string;
+  adModeTestDesc: string;
+  adModeLiveDesc: string;
 }
 
 export const LANGUAGE_OPTIONS: { id: Language; name: string; code: string; flag: string }[] = [
@@ -227,6 +245,24 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     getFreeShieldBtn: '🛡️ GET FREE SHIELD',
     freeShieldReadyBtn: '✓ FREE SHIELD READY (+1)',
     freeShieldGrantedToast: '🛡️ +1 Free Invincibility Shield ready for your next game!',
+    videoAdTitle: 'REWARDED VIDEO AD',
+    videoAdRewardRevive: 'Revive (+1 Extra Life)',
+    videoAdRewardShield: '+1 Free Invincibility Shield',
+    videoAdSecondsRemaining: 'Reward in',
+    videoAdRewardReady: '🎉 REWARD UNLOCKED!',
+    videoAdClaimBtn: 'CLAIM REWARD & CONTINUE',
+    videoAdVisitSponsor: 'VISIT SPONSOR',
+    videoAdCloseEarlyWarning: 'Watch a few more seconds to claim your reward!',
+    videoAdKeepWatching: 'Keep Watching',
+    videoAdCloseWithoutReward: 'Close Without Reward',
+    videoAdLoading: 'Loading Video Ad...',
+    fullscreenEnter: 'Fullscreen',
+    fullscreenExit: 'Exit Fullscreen',
+    adModeTitle: 'AD MONETIZATION MODE',
+    adModeTest: '🧪 Test Ad (Safe)',
+    adModeLive: '⚡ Live Ads (HilltopAds)',
+    adModeTestDesc: 'Google DoubleClick test ad. Click & test safely with zero risk of invalid click bans.',
+    adModeLiveDesc: 'HilltopAds live monetization. Generates real revenue from players.',
   },
   tl: {
     gameTitle: 'BLOCKY FLAP',
@@ -336,6 +372,24 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     getFreeShieldBtn: '🛡️ GET FREE SHIELD',
     freeShieldReadyBtn: '✓ HANDA NA ANG FREE SHIELD (+1)',
     freeShieldGrantedToast: '🛡️ +1 Libreng Invincibility Shield para sa susunod mong laro!',
+    videoAdTitle: 'REWARDED VIDEO AD',
+    videoAdRewardRevive: 'Mabuhay Muli (+1 Extra Life)',
+    videoAdRewardShield: '+1 Libreng Invincibility Shield',
+    videoAdSecondsRemaining: 'Reward sa loob ng',
+    videoAdRewardReady: '🎉 NA-UNLOCK NA ANG REWARD!',
+    videoAdClaimBtn: 'KUNIN ANG REWARD AT MAGPATULOY',
+    videoAdVisitSponsor: 'BISITAHIN ANG SPONSOR',
+    videoAdCloseEarlyWarning: 'Panoorin pa ng ilang segundo para makuha ang iyong reward!',
+    videoAdKeepWatching: 'Ipagpatuloy ang Panonood',
+    videoAdCloseWithoutReward: 'Isara nang Walang Reward',
+    videoAdLoading: 'Kinakarga ang Video Ad...',
+    fullscreenEnter: 'Full Screen',
+    fullscreenExit: 'I-exit ang Full Screen',
+    adModeTitle: 'MODO NG AD (TEST / LIVE)',
+    adModeTest: '🧪 Test Ad (Ligtas)',
+    adModeLive: '⚡ Live Ads (HilltopAds)',
+    adModeTestDesc: 'Google DoubleClick test ad. Pwedeng i-click at panoorin nang walang kaba sa invalid click o ban.',
+    adModeLiveDesc: 'HilltopAds live ad. Kumikita mula sa mga totoong manlalaro.',
   },
   es: {
     gameTitle: 'BLOCKY FLAP',
@@ -445,6 +499,24 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     getFreeShieldBtn: '🛡️ GET FREE SHIELD',
     freeShieldReadyBtn: '✓ ESCUDO GRATIS LISTO (+1)',
     freeShieldGrantedToast: '🛡️ ¡+1 Escudo de Invencibilidad listo para tu próxima partida!',
+    videoAdTitle: 'ANUNCIO DE VIDEO CON RECOMPENSA',
+    videoAdRewardRevive: 'Revivir (+1 Vida Extra)',
+    videoAdRewardShield: '+1 Escudo de Invencibilidad',
+    videoAdSecondsRemaining: 'Recompensa en',
+    videoAdRewardReady: '🎉 ¡RECOMPENSA DESBLOQUEADA!',
+    videoAdClaimBtn: 'RECLAMAR RECOMPENSA Y CONTINUAR',
+    videoAdVisitSponsor: 'VISITAR PATROCINADOR',
+    videoAdCloseEarlyWarning: '¡Mira unos segundos más para reclamar tu recompensa!',
+    videoAdKeepWatching: 'Seguir Viendo',
+    videoAdCloseWithoutReward: 'Cerrar sin Recompensa',
+    videoAdLoading: 'Cargando Video del Anuncio...',
+    fullscreenEnter: 'Pantalla Completa',
+    fullscreenExit: 'Salir de Pantalla Completa',
+    adModeTitle: 'MODO DE ANUNCIOS',
+    adModeTest: '🧪 Anuncio de Prueba (Seguro)',
+    adModeLive: '⚡ En Vivo (HilltopAds)',
+    adModeTestDesc: 'Anuncio de prueba oficial de Google. Mira y haz clic sin riesgo de clics inválidos.',
+    adModeLiveDesc: 'Anuncios reales de HilltopAds para generar ingresos.',
   },
   ja: {
     gameTitle: 'BLOCKY FLAP',
@@ -554,5 +626,23 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     getFreeShieldBtn: '🛡️ GET FREE SHIELD',
     freeShieldReadyBtn: '✓ 無料シールド準備完了 (+1)',
     freeShieldGrantedToast: '🛡️ 次のプレイで使える無敵シールド(+1)を獲得しました！',
+    videoAdTitle: 'リワード動画広告',
+    videoAdRewardRevive: '復活 (+1 エクストラライフ)',
+    videoAdRewardShield: '+1 無料無敵シールド',
+    videoAdSecondsRemaining: 'リワードまで',
+    videoAdRewardReady: '🎉 リワード獲得可能！',
+    videoAdClaimBtn: 'リワードを受け取って続行',
+    videoAdVisitSponsor: 'スポンサーを見る',
+    videoAdCloseEarlyWarning: 'リワードを受け取るにはもう少し視聴してください！',
+    videoAdKeepWatching: '視聴を続ける',
+    videoAdCloseWithoutReward: '受け取らずに閉じる',
+    videoAdLoading: '動画広告を読み込み中...',
+    fullscreenEnter: '全画面表示',
+    fullscreenExit: '全画面を解除',
+    adModeTitle: '広告モード設定',
+    adModeTest: '🧪 テスト広告 (安全)',
+    adModeLive: '⚡ 本番広告 (HilltopAds)',
+    adModeTestDesc: 'Google公式テスト広告。無効なクリックによるペナルティを気にせず安全にテストできます。',
+    adModeLiveDesc: 'HilltopAds本番広告。実際のプレイヤーから収益が発生します。',
   },
 };

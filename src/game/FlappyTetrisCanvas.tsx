@@ -15,6 +15,8 @@ import {
   BookOpen,
   Shield,
   FileText,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { sound } from './audio';
 import {
@@ -51,6 +53,7 @@ import {
 import { DailyMissionsModal } from './DailyMissionsModal';
 import { DailyMissionsCard } from './DailyMissionsCard';
 import { LegalModal } from './LegalModal';
+import { RewardedAdVideoModal } from './RewardedAdVideoModal';
 import { drawCyberpunkBackground } from './cyberpunkBackground';
 
 interface Particle {
@@ -412,6 +415,75 @@ export function FlappyTetrisCanvas() {
   const [activeRot, setActiveRot] = useState<number>(0);
   const [isShaking, setIsShaking] = useState<boolean>(false);
 
+  // Fullscreen API & Fullscreen Mode states
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+
+  useEffect(() => {
+    const handleFsChange = () => {
+      const isFs = Boolean(
+        document.fullscreenElement ||
+        (document as unknown as { webkitFullscreenElement?: Element }).webkitFullscreenElement ||
+        (document as unknown as { mozFullScreenElement?: Element }).mozFullScreenElement ||
+        (document as unknown as { msFullscreenElement?: Element }).msFullscreenElement
+      );
+      setIsFullscreen(isFs);
+    };
+
+    document.addEventListener('fullscreenchange', handleFsChange);
+    document.addEventListener('webkitfullscreenchange', handleFsChange);
+    document.addEventListener('mozfullscreenchange', handleFsChange);
+    document.addEventListener('MSFullscreenChange', handleFsChange);
+
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      document.removeEventListener('webkitfullscreenchange', handleFsChange);
+      document.removeEventListener('mozfullscreenchange', handleFsChange);
+      document.removeEventListener('MSFullscreenChange', handleFsChange);
+    };
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    try {
+      const isFs = Boolean(
+        document.fullscreenElement ||
+        (document as unknown as { webkitFullscreenElement?: Element }).webkitFullscreenElement ||
+        (document as unknown as { mozFullScreenElement?: Element }).mozFullScreenElement ||
+        (document as unknown as { msFullscreenElement?: Element }).msFullscreenElement
+      );
+
+      if (!isFs) {
+        const target = wrapperRef.current || document.documentElement;
+        if (target.requestFullscreen) {
+          await target.requestFullscreen();
+        } else if ((target as unknown as { webkitRequestFullscreen?: () => Promise<void> }).webkitRequestFullscreen) {
+          await (target as unknown as { webkitRequestFullscreen: () => Promise<void> }).webkitRequestFullscreen();
+        } else if ((target as unknown as { mozRequestFullScreen?: () => Promise<void> }).mozRequestFullScreen) {
+          await (target as unknown as { mozRequestFullScreen: () => Promise<void> }).mozRequestFullScreen();
+        } else if ((target as unknown as { msRequestFullscreen?: () => Promise<void> }).msRequestFullscreen) {
+          await (target as unknown as { msRequestFullscreen: () => Promise<void> }).msRequestFullscreen();
+        } else {
+          // Fallback for browsers with restricted Fullscreen API
+          setIsFullscreen(true);
+        }
+      } else {
+        if (document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if ((document as unknown as { webkitExitFullscreen?: () => Promise<void> }).webkitExitFullscreen) {
+          await (document as unknown as { webkitExitFullscreen: () => Promise<void> }).webkitExitFullscreen();
+        } else if ((document as unknown as { mozCancelFullScreen?: () => Promise<void> }).mozCancelFullScreen) {
+          await (document as unknown as { mozCancelFullScreen: () => Promise<void> }).mozCancelFullScreen();
+        } else if ((document as unknown as { msExitFullscreen?: () => Promise<void> }).msExitFullscreen) {
+          await (document as unknown as { msExitFullscreen: () => Promise<void> }).msExitFullscreen();
+        }
+        setIsFullscreen(false);
+      }
+    } catch {
+      // Toggle CSS fallback if native API is blocked in iframe/sandboxed environment
+      setIsFullscreen((prev) => !prev);
+    }
+  }, []);
+
   // Combo Multiplier & Floating Instructional Guide states
   const [currentCombo, setCurrentCombo] = useState<number>(1);
   const [showControlsGuide, setShowControlsGuide] = useState<boolean>(false);
@@ -459,15 +531,40 @@ export function FlappyTetrisCanvas() {
   const [isShieldActive, setIsShieldActive] = useState<boolean>(false);
   const [shieldRemainingPct, setShieldRemainingPct] = useState<number>(1);
 
-  // Monetag Ad Integration states (Vignette every 3rd Game Over + Direct Link Rewarded Revive & Free Shield)
-  const MONETAG_DIRECT_LINK = 'https://omg10.com/4/11905445';
+  // HilltopAds VAST 3.0 Video Ad Integration states (Rewarded Revive & Free Shield)
   const gameOverCountRef = useRef<number>(0);
   const [hasRevivedThisRun, setHasRevivedThisRun] = useState<boolean>(false);
   const hasRevivedThisRunRef = useRef<boolean>(false);
-  const [isWaitingForReviveAd, setIsWaitingForReviveAd] = useState<boolean>(false);
   const [hasFreeShieldNextGame, setHasFreeShieldNextGame] = useState<boolean>(false);
   const hasFreeShieldNextGameRef = useRef<boolean>(false);
-  const [isWaitingForShieldAd, setIsWaitingForShieldAd] = useState<boolean>(false);
+  const [isVideoAdOpen, setIsVideoAdOpen] = useState<boolean>(false);
+  const [videoAdRewardType, setVideoAdRewardType] = useState<'revive' | 'shield'>('revive');
+
+  // Ad Monetization Mode: 'test' (Google DoubleClick Safe Sample) vs 'live' (HilltopAds real revenue)
+  const [adMode, setAdMode] = useState<'test' | 'live'>(() => {
+    try {
+      const stored = localStorage.getItem('blocky_flap_ad_mode');
+      if (stored === 'live' || stored === 'test') return stored;
+    } catch {
+      // ignore
+    }
+    return 'test'; // Defaults to safe test ad mode so developer never gets invalid click bans
+  });
+
+  const handleSetAdMode = useCallback((mode: 'test' | 'live') => {
+    setAdMode(mode);
+    try {
+      localStorage.setItem('blocky_flap_ad_mode', mode);
+    } catch {
+      // ignore
+    }
+    setGeneralToast(
+      mode === 'test'
+        ? '🧪 Test Ad Mode Active (Safe for testing)'
+        : '⚡ Live HilltopAds Active (Real Earnings)'
+    );
+    setTimeout(() => setGeneralToast(null), 3500);
+  }, []);
 
   // Keep body[data-game-state] synced so Clean HUD CSS blocks any ad overlays during active gameplay
   useEffect(() => {
@@ -946,7 +1043,7 @@ export function FlappyTetrisCanvas() {
       setSubmittedRank(null);
       loadGlobalScores();
 
-      // Increment Game Over counter for Monetag Vignette (triggers every 3rd Game Over on Play Again)
+      // Increment Game Over counter
       gameOverCountRef.current += 1;
 
       setTimeout(() => {
@@ -956,197 +1053,67 @@ export function FlappyTetrisCanvas() {
     [loadGlobalScores]
   );
 
-  // Helper to open Monetag Direct Link in a new tab
-  const openMonetagDirectLink = useCallback(() => {
-    try {
-      const win = window.open(MONETAG_DIRECT_LINK, '_blank');
-      if (!win) {
-        const a = document.createElement('a');
-        a.href = MONETAG_DIRECT_LINK;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-      }
-    } catch {
-      // ignore popup block errors
-    }
-  }, []);
-
-  // Helper to trigger Monetag Vignette script (ONLY on Play Again every 3rd Game Over)
-  const triggerMonetagVignette = useCallback(() => {
-    try {
-      (function (s: HTMLScriptElement) {
-        s.dataset.zone = '11905381';
-        s.src = 'https://n6wxm.com/vignette.min.js';
-      })(
-        ([document.documentElement, document.body].filter(Boolean).pop() as HTMLElement).appendChild(
-          document.createElement('script')
-        )
-      );
-    } catch {
-      // ignore script injection errors
-    }
-  }, []);
-
-  // Rewarded Revive (+1 Extra Life, 1x per game) via Monetag Direct Link with 5s Time-Based Verification
+  // Rewarded Video Ad Handlers using HilltopAds VAST 3.0
   const handleReviveWatchAd = useCallback(() => {
-    if (hasRevivedThisRunRef.current || isWaitingForReviveAd) return;
-    const adStartTime = Date.now();
-    setIsWaitingForReviveAd(true);
-    openMonetagDirectLink();
+    if (hasRevivedThisRunRef.current) return;
+    setVideoAdRewardType('revive');
+    setIsVideoAdOpen(true);
+  }, []);
 
-    let completed = false;
-    let hasLeftWindow = false;
-
-    const cleanupListeners = () => {
-      window.removeEventListener('blur', onWindowBlur);
-      window.removeEventListener('focus', onReturnFocus);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-
-    const onWindowBlur = () => {
-      hasLeftWindow = true;
-    };
-
-    const verifyAndCompleteRevive = () => {
-      if (completed) return;
-      const elapsedMs = Date.now() - adStartTime;
-      // Ignore immediate focus event fired by the button click itself before the ad tab opens
-      if (!hasLeftWindow && elapsedMs < 400) return;
-
-      completed = true;
-      cleanupListeners();
-
-      const secondsSpent = (Date.now() - adStartTime) / 1000;
-
-      if (secondsSpent >= 5) {
-        const eng = engineRef.current;
-        hasRevivedThisRunRef.current = true;
-        setHasRevivedThisRun(true);
-        setIsWaitingForReviveAd(false);
-
-        // Revive player and continue current score (+1 Extra Life)
-        eng.player.x = 96;
-        eng.player.y = 260;
-        eng.player.vx = 0;
-        eng.player.vy = -3.5;
-        eng.player.angle = 0;
-        eng.isFastFalling = false;
-        eng.morphGrace = 150;
-        eng.shieldActive = true;
-        eng.shieldTimer = 300; // 5s protective shield on revive
-        eng.screenShake = 0;
-
-        // Push nearby obstacles forward so the revived player has safe space
-        for (const obs of eng.obstacles) {
-          if (obs.x > eng.player.x - 90 && obs.x < eng.player.x + 220) {
-            obs.x += 220;
-          }
-        }
-
-        eng.floatingTexts.push({
-          x: eng.player.x + 30,
-          y: eng.player.y - 30,
-          text: TRANSLATIONS[langRef.current].revivedAlert,
-          life: 1.4,
-          color: '#34d399',
-        });
-
-        eng.gameState = 'PLAYING';
-        setIsFastFalling(false);
-        setIsShieldActive(true);
-        setShieldRemainingPct(1);
-        setGameState('PLAYING');
-        sound.playShieldPickup();
-        showToastMessage('Reward Claimed!', 'success', 3500);
-      } else {
-        // Returned in less than 5 seconds: do NOT grant reward
-        setIsWaitingForReviveAd(false);
-        sound.playGameOver();
-        showToastMessage('Ad not completed! Please watch the ad to get reward.', 'warning', 4000);
-      }
-    };
-
-    const onReturnFocus = () => {
-      verifyAndCompleteRevive();
-    };
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        hasLeftWindow = true;
-      } else if (document.visibilityState === 'visible') {
-        verifyAndCompleteRevive();
-      }
-    };
-
-    window.addEventListener('blur', onWindowBlur);
-    window.addEventListener('focus', onReturnFocus);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-  }, [isWaitingForReviveAd, openMonetagDirectLink, showToastMessage]);
-
-  // Rewarded Free Shield (+1 Invincibility Shield for next game) in Main Menu with 5s Time-Based Verification
   const handleGetFreeShieldWatchAd = useCallback(() => {
-    if (hasFreeShieldNextGameRef.current || isWaitingForShieldAd) return;
-    const adStartTime = Date.now();
-    setIsWaitingForShieldAd(true);
-    openMonetagDirectLink();
+    if (hasFreeShieldNextGameRef.current) return;
+    setVideoAdRewardType('shield');
+    setIsVideoAdOpen(true);
+  }, []);
 
-    let completed = false;
-    let hasLeftWindow = false;
+  const handleRewardGranted = useCallback(() => {
+    if (videoAdRewardType === 'revive') {
+      const eng = engineRef.current;
+      hasRevivedThisRunRef.current = true;
+      setHasRevivedThisRun(true);
 
-    const cleanupListeners = () => {
-      window.removeEventListener('blur', onWindowBlur);
-      window.removeEventListener('focus', onReturnFocus);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
+      // Revive player and continue current score (+1 Extra Life)
+      eng.player.x = 96;
+      eng.player.y = 260;
+      eng.player.vx = 0;
+      eng.player.vy = -3.5;
+      eng.player.angle = 0;
+      eng.isFastFalling = false;
+      eng.morphGrace = 150;
+      eng.shieldActive = true;
+      eng.shieldTimer = 300; // 5s protective shield on revive
+      eng.screenShake = 0;
 
-    const onWindowBlur = () => {
-      hasLeftWindow = true;
-    };
-
-    const verifyAndGrantShield = () => {
-      if (completed) return;
-      const elapsedMs = Date.now() - adStartTime;
-      // Ignore immediate focus event fired by the button click itself before the ad tab opens
-      if (!hasLeftWindow && elapsedMs < 400) return;
-
-      completed = true;
-      cleanupListeners();
-
-      const secondsSpent = (Date.now() - adStartTime) / 1000;
-
-      if (secondsSpent >= 5) {
-        hasFreeShieldNextGameRef.current = true;
-        setHasFreeShieldNextGame(true);
-        setIsWaitingForShieldAd(false);
-        sound.playShieldPickup();
-        showToastMessage('Reward Claimed!', 'success', 3500);
-      } else {
-        // Returned in less than 5 seconds: do NOT grant reward
-        setIsWaitingForShieldAd(false);
-        sound.playGameOver();
-        showToastMessage('Ad not completed! Please watch the ad to get reward.', 'warning', 4000);
+      // Push nearby obstacles forward so the revived player has safe space
+      for (const obs of eng.obstacles) {
+        if (obs.x > eng.player.x - 90 && obs.x < eng.player.x + 220) {
+          obs.x += 220;
+        }
       }
-    };
 
-    const onReturnFocus = () => {
-      verifyAndGrantShield();
-    };
+      eng.floatingTexts.push({
+        x: eng.player.x + 30,
+        y: eng.player.y - 30,
+        text: TRANSLATIONS[langRef.current].revivedAlert,
+        life: 1.4,
+        color: '#34d399',
+      });
 
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        hasLeftWindow = true;
-      } else if (document.visibilityState === 'visible') {
-        verifyAndGrantShield();
-      }
-    };
-
-    window.addEventListener('blur', onWindowBlur);
-    window.addEventListener('focus', onReturnFocus);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-  }, [isWaitingForShieldAd, openMonetagDirectLink, showToastMessage]);
+      eng.gameState = 'PLAYING';
+      setIsFastFalling(false);
+      setIsShieldActive(true);
+      setShieldRemainingPct(1);
+      setGameState('PLAYING');
+      sound.playShieldPickup();
+      showToastMessage('Reward Claimed! +1 Extra Life', 'success', 3500);
+    } else {
+      // Free Shield reward for next game
+      hasFreeShieldNextGameRef.current = true;
+      setHasFreeShieldNextGame(true);
+      sound.playShieldPickup();
+      showToastMessage(TRANSLATIONS[langRef.current].freeShieldGrantedToast, 'success', 3500);
+    }
+  }, [videoAdRewardType, showToastMessage]);
 
   // Start / Restart game
   const startGame = useCallback(() => {
@@ -1198,7 +1165,6 @@ export function FlappyTetrisCanvas() {
     // Reset per-game Revive state
     hasRevivedThisRunRef.current = false;
     setHasRevivedThisRun(false);
-    setIsWaitingForReviveAd(false);
 
     setCurrentScore(0);
     setCurrentCombo(1);
@@ -1248,13 +1214,10 @@ export function FlappyTetrisCanvas() {
     spawnObstacle(400 + 100 + getObstacleSpacing(0), 1);
   }, [spawnObstacle]);
 
-  // Play Again button handler on Game Over screen: triggers Monetag Vignette every 3rd Game Over
+  // Play Again button handler on Game Over screen
   const handlePlayAgainFromGameOver = useCallback(() => {
-    if (gameOverCountRef.current > 0 && gameOverCountRef.current % 3 === 0) {
-      triggerMonetagVignette();
-    }
     startGame();
-  }, [startGame, triggerMonetagVignette]);
+  }, [startGame]);
 
   // Main game loop in canvas
   useEffect(() => {
@@ -2451,6 +2414,9 @@ export function FlappyTetrisCanvas() {
         if (gameState === 'PLAYING' || gameState === 'PAUSED') {
           handleTogglePause();
         }
+      } else if (e.code === 'KeyF') {
+        e.preventDefault();
+        toggleFullscreen();
       } else if (e.code === 'KeyT') {
         e.preventDefault();
         cycleTheme();
@@ -2504,6 +2470,7 @@ export function FlappyTetrisCanvas() {
     handleFastFallEnd,
     handleRotate,
     handleTogglePause,
+    toggleFullscreen,
     startGame,
     cycleTheme,
   ]);
@@ -2511,7 +2478,12 @@ export function FlappyTetrisCanvas() {
   return (
     <div
       id="blocky-flap-wrapper"
-      className={`relative w-full max-w-[440px] h-[640px] max-h-[96vh] flex flex-col items-center justify-center bg-gradient-to-b ${currentTheme.bgGradientClass} rounded-2xl ${currentTheme.containerShadowClass} border ${currentTheme.containerBorderClass} overflow-hidden select-none transition-all duration-300 ${
+      ref={wrapperRef}
+      className={`relative w-full ${
+        isFullscreen
+          ? 'fixed inset-0 z-50 max-w-none w-screen h-screen max-h-screen rounded-none border-0 shadow-none'
+          : `max-w-[440px] h-[640px] max-h-[96vh] rounded-2xl border ${currentTheme.containerBorderClass} ${currentTheme.containerShadowClass}`
+      } flex flex-col items-center justify-center bg-gradient-to-b ${currentTheme.bgGradientClass} overflow-hidden select-none transition-all duration-300 ${
         isShaking ? 'animate-shake' : ''
       }`}
     >
@@ -2520,7 +2492,9 @@ export function FlappyTetrisCanvas() {
         ref={canvasRef}
         width={400}
         height={640}
-        className="w-full h-full block cursor-pointer"
+        className={`block cursor-pointer transition-all ${
+          isFullscreen ? 'h-full max-h-screen w-auto max-w-full aspect-[400/640]' : 'w-full h-full'
+        }`}
         onPointerDown={(e) => {
           e.preventDefault();
           if (gameState === 'START') startGame();
@@ -2546,7 +2520,9 @@ export function FlappyTetrisCanvas() {
       {/* Top HUD Bar */}
       <div
         id="game-hud-bar"
-        className="absolute top-3 left-0 w-full pl-3 pr-14 flex justify-between items-center z-10 pointer-events-none"
+        className={`absolute top-3 left-0 w-full pl-3 ${
+          gameState === 'PLAYING' || gameState === 'PAUSED' ? 'pr-24 sm:pr-28' : 'pr-14'
+        } flex justify-between items-center z-10 pointer-events-none`}
       >
         <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto min-w-0 flex-shrink">
           {/* Score Badge */}
@@ -2694,6 +2670,30 @@ export function FlappyTetrisCanvas() {
           </button>
         </div>
       </div>
+
+      {/* Dedicated Floating Fullscreen Button (Always accessible on all screens) */}
+      <button
+        id="floating-fullscreen-btn"
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          toggleFullscreen();
+        }}
+        title={isFullscreen ? t.fullscreenExit : t.fullscreenEnter}
+        style={{
+          position: 'absolute',
+          top: '12px',
+          right: gameState === 'PLAYING' || gameState === 'PAUSED' ? '46px' : '12px',
+          zIndex: 9999,
+        }}
+        className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full border flex items-center justify-center transition text-xs sm:text-sm font-black shadow-lg pointer-events-auto shrink-0 select-none ${
+          isFullscreen
+            ? 'bg-cyan-500/25 border-cyan-400 text-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.6)] ring-2 ring-cyan-400/50 scale-105'
+            : 'bg-slate-900/90 border-slate-700 hover:border-slate-500 text-slate-100 hover:text-white shadow-[0_0_10px_rgba(0,0,0,0.5)] active:scale-95'
+        }`}
+      >
+        {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-cyan-300" /> : <Maximize2 className="w-3.5 h-3.5 text-slate-200" />}
+      </button>
 
       {/* Dedicated Permanent Pause Button (position: absolute; z-index: 9999) */}
       {(gameState === 'PLAYING' || gameState === 'PAUSED') && (
@@ -3188,12 +3188,12 @@ export function FlappyTetrisCanvas() {
             <span className="text-sm text-yellow-300">{highScore}</span>
           </div>
 
-          {/* Main Menu Rewarded Direct Link Button: GET FREE SHIELD */}
+          {/* Main Menu Rewarded Button: GET FREE SHIELD */}
           <button
             id="get-free-shield-btn"
             type="button"
             onClick={handleGetFreeShieldWatchAd}
-            disabled={hasFreeShieldNextGame || isWaitingForShieldAd}
+            disabled={hasFreeShieldNextGame}
             className={`w-full max-w-xs py-2.5 px-4 mb-2 rounded-full font-extrabold text-xs uppercase tracking-wider border transition active:scale-95 flex items-center justify-center gap-1.5 shadow-md ${
               hasFreeShieldNextGame
                 ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-[0_0_15px_rgba(52,211,153,0.4)]'
@@ -3203,8 +3203,6 @@ export function FlappyTetrisCanvas() {
             <span>
               {hasFreeShieldNextGame
                 ? t.freeShieldReadyBtn
-                : isWaitingForShieldAd
-                ? '⏳ ...'
                 : t.getFreeShieldBtn}
             </span>
           </button>
@@ -3516,16 +3514,15 @@ export function FlappyTetrisCanvas() {
             )}
           </div>
 
-          {/* Rewarded Direct Link Button: REVIVE (WATCH AD) - 1x per game */}
+          {/* Rewarded Video Ad Button: REVIVE (WATCH AD) - 1x per game */}
           {!hasRevivedThisRun && (
             <button
               id="revive-watch-ad-btn"
               type="button"
               onClick={handleReviveWatchAd}
-              disabled={isWaitingForReviveAd}
               className="w-full max-w-xs py-3 px-6 rounded-full font-black text-sm uppercase tracking-widest text-slate-950 bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 shadow-[0_0_25px_rgba(52,211,153,0.65)] active:scale-95 transition mb-2 flex items-center justify-center gap-1.5 animate-pulse"
             >
-              <span>{isWaitingForReviveAd ? t.revivingWaitText : t.reviveWatchAdBtn}</span>
+              <span>{t.reviveWatchAdBtn}</span>
             </button>
           )}
 
@@ -3717,6 +3714,74 @@ export function FlappyTetrisCanvas() {
               </button>
             </div>
 
+            {/* Fullscreen Setting Row */}
+            <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-400">FULLSCREEN MODE</span>
+              <button
+                id="settings-fullscreen-btn"
+                type="button"
+                onClick={toggleFullscreen}
+                className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 transition ${
+                  isFullscreen
+                    ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300 shadow-[0_0_10px_rgba(6,182,212,0.3)]'
+                    : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
+                }`}
+              >
+                {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                <span>{isFullscreen ? t.fullscreenExit : t.fullscreenEnter}</span>
+              </button>
+            </div>
+
+            {/* Ad Mode (Test vs Live) Section */}
+            <div className="pt-2 border-t border-slate-800 space-y-2 text-left">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
+                  <span>📺</span>
+                  <span>{t.adModeTitle}</span>
+                </span>
+                <span
+                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                    adMode === 'test'
+                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                      : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                  }`}
+                >
+                  {adMode === 'test' ? 'TEST (SAFE)' : 'LIVE'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  id="admode-test-btn"
+                  type="button"
+                  onClick={() => handleSetAdMode('test')}
+                  className={`py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 active:scale-95 ${
+                    adMode === 'test'
+                      ? 'bg-amber-950/70 border-amber-400 text-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.35)] ring-1 ring-amber-400/50'
+                      : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+                  }`}
+                >
+                  <span>{t.adModeTest}</span>
+                </button>
+                <button
+                  id="admode-live-btn"
+                  type="button"
+                  onClick={() => handleSetAdMode('live')}
+                  className={`py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 active:scale-95 ${
+                    adMode === 'live'
+                      ? 'bg-emerald-950/70 border-emerald-400 text-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.35)] ring-1 ring-emerald-400/50'
+                      : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
+                  }`}
+                >
+                  <span>{t.adModeLive}</span>
+                </button>
+              </div>
+
+              <p className="text-[10px] text-slate-400 leading-relaxed">
+                {adMode === 'test' ? t.adModeTestDesc : t.adModeLiveDesc}
+              </p>
+            </div>
+
             {/* Game Guide Section */}
             <div className="pt-2 border-t border-slate-800 space-y-1.5 text-left">
               <div className="flex items-center justify-between">
@@ -3820,6 +3885,17 @@ export function FlappyTetrisCanvas() {
         lang={lang}
         t={t}
         currentTheme={currentTheme}
+      />
+
+      {/* HilltopAds / Google Test VAST 3.0 In-App Rewarded Video Ad Modal */}
+      <RewardedAdVideoModal
+        isOpen={isVideoAdOpen}
+        rewardType={videoAdRewardType}
+        adMode={adMode}
+        currentTheme={currentTheme}
+        t={t}
+        onClose={() => setIsVideoAdOpen(false)}
+        onRewardGranted={handleRewardGranted}
       />
     </div>
   );

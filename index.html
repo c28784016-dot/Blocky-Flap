@@ -19,6 +19,20 @@
         pointer-events: none !important;
         visibility: hidden !important;
       }
+
+      /* Fullscreen API support: expand wrapper to complete screen without margins or borders */
+      #blocky-flap-wrapper:fullscreen,
+      #blocky-flap-wrapper:-webkit-full-screen,
+      #blocky-flap-wrapper:-moz-full-screen,
+      #blocky-flap-wrapper:-ms-fullscreen {
+        width: 100vw !important;
+        height: 100vh !important;
+        max-width: none !important;
+        max-height: none !important;
+        border-radius: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+      }
     </style>
     <title>Blocky Flap - Neon Arcade Game</title>
     <meta name="description" content="Blocky Flap - A retro-neon arcade game fusing Flappy Bird gravity with rotating Tetris obstacles, 3 dynamic neon themes, daily leaderboard, and 8-bit sound effects." />

@@ -49,6 +49,213 @@ async function startServer() {
     res.json({ status: 'ok' });
   });
 
+  const DEFAULT_HILLTOP_VAST_URL =
+    'https://crookedagreement.com/dXmoF.z/dcGYNvv_Z/G/Uo/ye/mk9cutZCUllgkUPgTgcH0DOuDpY/wbM/z-c-tAN/znQL4FNWjRAC0kMbQF';
+
+  const GOOGLE_IMA_TEST_VAST_URL =
+    'https://pubads.g.doubleclick.net/gampad/ads?iu=/21775744923/external/single_ad_samples&sz=640x480&ciu_szs=300x250%2C728x90&gdfp_req=1&output=vast&unviewed_position_start=1&env=vp&impl=s&cust_params=sample_ct%3Dlinear';
+
+  function buildGoogleTestVastUrl(): string {
+    return `${GOOGLE_IMA_TEST_VAST_URL}&correlator=${Date.now()}`;
+  }
+
+  function parseDurationToSeconds(durStr: string): number {
+    if (!durStr) return 15;
+    const parts = durStr.trim().split(':').map((p) => parseFloat(p));
+    if (parts.length === 3) {
+      return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    } else if (parts.length === 2) {
+      return parts[0] * 60 + parts[1];
+    } else if (!isNaN(Number(durStr))) {
+      return Number(durStr);
+    }
+    return 15;
+  }
+
+  function cleanCData(str: string): string {
+    return str.replace(/<!\[CDATA\[(.*?)\]\]>/gis, '$1').trim();
+  }
+
+  function parseVastXml(xml: string) {
+    if (!xml || !xml.includes('<VAST')) {
+      return { success: false, error: 'Invalid VAST XML returned' };
+    }
+
+    // Extract Impression URLs
+    const impressionUrls: string[] = [];
+    const impRegex = /<Impression[^>]*>(.*?)<\/Impression>/gis;
+    let impMatch;
+    while ((impMatch = impRegex.exec(xml)) !== null) {
+      const url = cleanCData(impMatch[1]);
+      if (url && url.startsWith('http')) impressionUrls.push(url);
+    }
+
+    // Extract MediaFiles
+    const mediaFiles: Array<{ url: string; type: string; width: number; height: number; bitrate: number }> = [];
+    const mediaRegex = /<MediaFile([^>]*)>(.*?)<\/MediaFile>/gis;
+    let mediaMatch;
+    while ((mediaMatch = mediaRegex.exec(xml)) !== null) {
+      const attrs = mediaMatch[1];
+      const url = cleanCData(mediaMatch[2]);
+      if (url && url.startsWith('http')) {
+        const typeMatch = attrs.match(/type=["'](.*?)["']/i);
+        const widthMatch = attrs.match(/width=["'](.*?)["']/i);
+        const heightMatch = attrs.match(/height=["'](.*?)["']/i);
+        const bitrateMatch = attrs.match(/bitrate=["'](.*?)["']/i);
+        mediaFiles.push({
+          url,
+          type: typeMatch ? typeMatch[1] : 'video/mp4',
+          width: widthMatch ? parseInt(widthMatch[1], 10) || 640 : 640,
+          height: heightMatch ? parseInt(heightMatch[1], 10) || 360 : 360,
+          bitrate: bitrateMatch ? parseInt(bitrateMatch[1], 10) || 0 : 0,
+        });
+      }
+    }
+
+    // Prefer MP4 with good mobile resolution (480p or 720p or 360p)
+    const mp4Files = mediaFiles.filter((m) => m.type.includes('mp4'));
+    const chosenMedia =
+      mp4Files.find((m) => m.height <= 720 && m.height >= 480) ||
+      mp4Files[0] ||
+      mediaFiles[0];
+
+    // ClickThrough URL
+    const clickThroughMatch = xml.match(/<ClickThrough[^>]*>(.*?)<\/ClickThrough>/is);
+    const clickThrough = clickThroughMatch ? cleanCData(clickThroughMatch[1]) : '';
+
+    // ClickTracking URLs
+    const clickTracking: string[] = [];
+    const clickTrackRegex = /<ClickTracking[^>]*>(.*?)<\/ClickTracking>/gis;
+    let ctMatch;
+    while ((ctMatch = clickTrackRegex.exec(xml)) !== null) {
+      const url = cleanCData(ctMatch[1]);
+      if (url && url.startsWith('http')) clickTracking.push(url);
+    }
+
+    // Duration
+    const durationMatch = xml.match(/<Duration[^>]*>(.*?)<\/Duration>/is);
+    const duration = durationMatch ? parseDurationToSeconds(durationMatch[1]) : 15;
+
+    // SkipOffset
+    const skipMatch = xml.match(/skipoffset=["'](.*?)["']/i);
+    const skipOffset = skipMatch ? parseDurationToSeconds(skipMatch[1]) : 5;
+
+    // Tracking events
+    const trackingEvents: Record<string, string[]> = {};
+    const trackRegex = /<Tracking\s+event=["'](.*?)["'][^>]*>(.*?)<\/Tracking>/gis;
+    let tMatch;
+    while ((tMatch = trackRegex.exec(xml)) !== null) {
+      const eventName = tMatch[1].trim();
+      const url = cleanCData(tMatch[2]);
+      if (url && url.startsWith('http')) {
+        if (!trackingEvents[eventName]) trackingEvents[eventName] = [];
+        trackingEvents[eventName].push(url);
+      }
+    }
+
+    const titleMatch = xml.match(/<AdTitle[^>]*>(.*?)<\/AdTitle>/is);
+    const title = titleMatch ? cleanCData(titleMatch[1]) : 'HilltopAds Video';
+
+    if (!chosenMedia) {
+      return { success: false, error: 'No playable MediaFile found in VAST XML' };
+    }
+
+    return {
+      success: true,
+      videoUrl: chosenMedia.url,
+      mediaFiles,
+      duration,
+      skipOffset: Math.min(skipOffset, duration),
+      clickThrough,
+      clickTracking,
+      impressionUrls,
+      trackingEvents,
+      title,
+    };
+  }
+
+  // VAST API proxy endpoint: fetches and parses VAST 3.0 video ad (supports Test mode and Live mode)
+  app.get('/api/vast', async (req, res) => {
+    const mode = (typeof req.query.mode === 'string' ? req.query.mode.toLowerCase() : '').trim();
+    let vastUrl = typeof req.query.url === 'string' && req.query.url ? req.query.url.trim() : '';
+
+    if (!vastUrl) {
+      if (mode === 'live') {
+        vastUrl = DEFAULT_HILLTOP_VAST_URL;
+      } else {
+        // Default to Google DoubleClick Test VAST for safety against invalid clicks
+        vastUrl = buildGoogleTestVastUrl();
+      }
+    } else if (vastUrl.includes('pubads.g.doubleclick.net')) {
+      // Normalize Google DoubleClick test tag to ensure linear video sample output
+      if (!vastUrl.includes('cust_params')) vastUrl += '&cust_params=sample_ct%3Dlinear';
+      if (!vastUrl.includes('impl=s')) vastUrl += '&impl=s';
+      if (!vastUrl.includes('correlator')) vastUrl += `&correlator=${Date.now()}`;
+    }
+
+    const isTestMode = vastUrl.includes('doubleclick.net') || mode !== 'live';
+
+    try {
+      const rawUa = (req.headers['user-agent'] || '').toString();
+      const userAgent =
+        !rawUa || rawUa.includes('curl') || rawUa.includes('node')
+          ? 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36'
+          : rawUa;
+      const referer = (req.headers['referer'] || req.headers['origin'] || 'https://blockyflap.game').toString();
+      const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString();
+
+      const response = await fetch(vastUrl, {
+        headers: {
+          'User-Agent': userAgent,
+          Referer: referer,
+          'X-Forwarded-For': ip,
+          Accept: 'application/xml, text/xml, */*',
+        },
+      });
+
+      if (!response.ok) {
+        return res
+          .status(response.status)
+          .json({ success: false, error: `VAST endpoint returned HTTP ${response.status}` });
+      }
+
+      const xml = await response.text();
+      const parsed = parseVastXml(xml);
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.json({
+        ...parsed,
+        mode: isTestMode ? 'test' : 'live',
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Error fetching VAST XML';
+      res.status(500).json({ success: false, error: msg });
+    }
+  });
+
+  // Background ping proxy for VAST impressions and tracking events to avoid browser CORS/ad-blocker blocks
+  app.get('/api/vast/ping', async (req, res) => {
+    const targetUrl = typeof req.query.url === 'string' ? req.query.url : null;
+    const mode = typeof req.query.mode === 'string' ? req.query.mode : '';
+    if (!targetUrl) return res.status(400).json({ error: 'Missing url' });
+
+    // In Test Mode, skip third-party tracking calls completely to prevent any unwanted external requests
+    if (mode === 'test' || targetUrl.includes('pubads.g.doubleclick.net')) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      return res.json({ success: true, test: true });
+    }
+
+    try {
+      const userAgent = req.headers['user-agent'] || 'Mozilla/5.0 (Linux; Android 10; Mobile)';
+      fetch(targetUrl, {
+        headers: { 'User-Agent': userAgent.toString() },
+      }).catch(() => {});
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.json({ success: true });
+    } catch {
+      res.json({ success: false });
+    }
+  });
+
   // Digital Asset Links for Android TWA (removes URL bar / "link sa taas ng app")
   const serveAssetLinks = (req: express.Request, res: express.Response) => {
     const paths = [
