@@ -43,7 +43,7 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 w-full h-full min-h-screen h-[100dvh] bg-[#060810] z-[99999] flex flex-col items-center justify-center select-none overflow-hidden transition-opacity duration-300 ${
+      className={`fixed inset-0 w-full h-full min-h-screen h-[100dvh] bg-[#090c15] z-[99999] flex flex-col items-center justify-center select-none overflow-hidden transition-opacity duration-300 ${
         isFadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >

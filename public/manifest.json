@@ -8,8 +8,8 @@
   "display": "fullscreen",
   "display_override": ["fullscreen", "standalone"],
   "orientation": "portrait",
-  "background_color": "#060810",
-  "theme_color": "#060810",
+  "background_color": "#090c15",
+  "theme_color": "#090c15",
   "categories": ["games", "arcade"],
   "icons": [
     {

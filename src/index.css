@@ -12,7 +12,7 @@ html, body, #root {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   touch-action: manipulation;
-  background-color: #060810;
+  background-color: #090c15;
 }
 
 @keyframes shake {
