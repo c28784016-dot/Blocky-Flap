@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Volume2, VolumeX, X, ExternalLink, Award, CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react';
+import { Volume2, VolumeX, X, ExternalLink, Award, CheckCircle2, AlertTriangle, Loader2, Play } from 'lucide-react';
 import type { Translations } from './i18n';
 import type { NeonTheme } from './themes';
 
@@ -52,7 +52,9 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [secondsRemaining, setSecondsRemaining] = useState<number>(15);
   const [canClaim, setCanClaim] = useState<boolean>(false);
-  const [isMuted, setIsMuted] = useState<boolean>(false);
+  // Default muted to true to bypass strict Android WebView / Chrome TWA autoplay policy
+  const [isMuted, setIsMuted] = useState<boolean>(true);
+  const [requiresUserTap, setRequiresUserTap] = useState<boolean>(false);
   const [showExitConfirm, setShowExitConfirm] = useState<boolean>(false);
   const [progressPct, setProgressPct] = useState<number>(0);
 
@@ -73,6 +75,66 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
     [adMode]
   );
 
+  // Callback ref to configure mobile Android APK / TWA attributes immediately upon DOM insertion
+  const handleVideoRef = useCallback((video: HTMLVideoElement | null) => {
+    videoRef.current = video;
+    if (!video) return;
+
+    // 1. Critical attributes for Android APK release (PWABuilder TWA / WebView)
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
+    video.playsInline = true;
+    video.muted = true;
+    video.defaultMuted = true;
+
+    console.log('[VAST Ad] Mobile video attributes applied: playsinline, webkit-playsinline, muted=true');
+
+    // 2. Immediate async play with catch to respect Android policy
+    const playPromise = video.play();
+    if (playPromise !== undefined) {
+      playPromise
+        .then(() => {
+          console.log('[VAST Ad] Autoplay started successfully on Android');
+          setRequiresUserTap(false);
+        })
+        .catch((err) => {
+          console.error('[VAST Ad] Autoplay blocked by Android policy (user gesture required):', err);
+          setRequiresUserTap(true);
+        });
+    }
+  }, []);
+
+  // Direct user gesture play trigger to satisfy Android autoplay restrictions
+  const handleUserGesturePlay = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    console.log('[VAST Ad] User gesture received - calling video.play()');
+    video.setAttribute('playsinline', '');
+    video.setAttribute('webkit-playsinline', '');
+    video.muted = true;
+    const playPromise = video.play();
+    if (playPromise !== undefined) {
+      playPromise
+        .then(() => {
+          console.log('[VAST Ad] Playback started successfully via user gesture');
+          setRequiresUserTap(false);
+        })
+        .catch((err) => {
+          console.error('[VAST Ad] Playback failed after user gesture:', err);
+          setErrorMsg('Video playback could not start. You can claim your reward directly below.');
+          setCanClaim(true);
+        });
+    }
+  }, []);
+
+  // Graceful video error handling
+  const handleVideoError = useCallback((e: React.SyntheticEvent<HTMLVideoElement, Event>) => {
+    const video = e.currentTarget;
+    console.error('[VAST Ad] Video element error encountered:', video.error);
+    setErrorMsg('Ad playback encountered an issue on this device. You can claim your reward directly below.');
+    setCanClaim(true);
+  }, []);
+
   // Fetch VAST ad metadata on open
   useEffect(() => {
     if (!isOpen) {
@@ -80,6 +142,7 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
       setAdData(null);
       setErrorMsg(null);
       setCanClaim(false);
+      setRequiresUserTap(false);
       setShowExitConfirm(false);
       pingedUrlsRef.current.clear();
       return;
@@ -88,17 +151,19 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
     let isMounted = true;
     setLoading(true);
     setErrorMsg(null);
+    setRequiresUserTap(false);
 
     const loadVastAd = async () => {
       try {
+        console.log(`[VAST Ad] Requesting ad metadata (mode=${adMode})...`);
         const res = await fetch(`/api/vast?mode=${adMode}`);
         let data: ParsedVastAd;
 
         try {
           const text = await res.text();
           data = JSON.parse(text);
-        } catch {
-          // If JSON parse fails (e.g. proxy HTML 502/504 page), seamlessly load fallback ad
+        } catch (jsonErr) {
+          console.warn('[VAST Ad] JSON parsing fallback triggered:', jsonErr);
           data = {
             ...CLIENT_FALLBACK_VIDEO_AD,
             mode: adMode,
@@ -109,12 +174,14 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
 
         // If data lacks videoUrl, use fallback ad
         if (!data || !data.videoUrl) {
+          console.warn('[VAST Ad] Missing videoUrl - loading client fallback ad');
           data = {
             ...CLIENT_FALLBACK_VIDEO_AD,
             mode: adMode,
           };
         }
 
+        console.log('[VAST Ad] Loaded video URL:', data.videoUrl);
         setAdData(data);
         const requiredDuration = Math.min(Math.max(data.skipOffset || 10, 8), 20);
         setSecondsRemaining(requiredDuration);
@@ -124,9 +191,9 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
         if (data.impressionUrls) {
           data.impressionUrls.forEach((u) => sendPing(u));
         }
-      } catch {
+      } catch (err) {
         if (!isMounted) return;
-        // Even on network fetch exception, seamlessly play partner video ad
+        console.error('[VAST Ad] Fetch error, falling back to partner video ad:', err);
         setAdData({
           ...CLIENT_FALLBACK_VIDEO_AD,
           mode: adMode,
@@ -141,7 +208,19 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, sendPing]);
+  }, [isOpen, sendPing, adMode]);
+
+  // Safety fallback timer: if ad is stuck or unplayable for > 5 seconds on mobile APK, enable claim
+  useEffect(() => {
+    if (!isOpen) return;
+    const fallbackTimer = setTimeout(() => {
+      if (loading || requiresUserTap || errorMsg) {
+        console.warn('[VAST Ad] Safety timer elapsed - enabling reward claim');
+        setCanClaim(true);
+      }
+    }, 5000);
+    return () => clearTimeout(fallbackTimer);
+  }, [isOpen, loading, requiresUserTap, errorMsg]);
 
   // Video playback time update and event tracking
   const handleTimeUpdate = () => {
@@ -338,27 +417,57 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
         {adData?.videoUrl && (
           <>
             <video
-              ref={videoRef}
+              ref={handleVideoRef}
               src={adData.videoUrl}
               playsInline
               autoPlay
               muted={isMuted}
+              preload="auto"
               onTimeUpdate={handleTimeUpdate}
               onPlay={handleVideoPlay}
               onEnded={handleVideoEnded}
+              onError={handleVideoError}
               className="w-full h-full object-contain cursor-pointer"
-              onClick={() => handleVisitSponsor()}
+              onClick={() => {
+                if (requiresUserTap) {
+                  handleUserGesturePlay();
+                } else {
+                  handleVisitSponsor();
+                }
+              }}
             />
 
-            {/* Quick Unmute Center Pill if muted */}
-            {isMuted && (
+            {/* Android APK / Mobile User Interaction Overlay if Autoplay is blocked */}
+            {requiresUserTap && (
               <button
                 type="button"
-                onClick={() => {
+                onClick={handleUserGesturePlay}
+                className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/65 backdrop-blur-sm cursor-pointer p-4 select-none active:scale-95 transition"
+              >
+                <div className="w-16 h-16 rounded-full bg-emerald-500/25 border-2 border-emerald-400 flex items-center justify-center text-emerald-300 shadow-[0_0_30px_rgba(52,211,153,0.7)] animate-pulse mb-3">
+                  <Play className="w-8 h-8 fill-current ml-1 text-emerald-400" />
+                </div>
+                <span className="text-white font-black text-xs sm:text-sm tracking-widest uppercase bg-slate-900/95 px-5 py-2.5 rounded-2xl border border-emerald-500/50 shadow-2xl">
+                  TAP TO PLAY VIDEO ▶
+                </span>
+                <span className="text-slate-400 text-[10px] mt-2 font-mono">
+                  (Required by Android Mobile)
+                </span>
+              </button>
+            )}
+
+            {/* Quick Unmute Center Pill if muted */}
+            {isMuted && !requiresUserTap && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
                   setIsMuted(false);
-                  if (videoRef.current) videoRef.current.muted = false;
+                  if (videoRef.current) {
+                    videoRef.current.muted = false;
+                  }
                 }}
-                className="absolute top-20 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-slate-950/85 border border-slate-700/80 text-white font-bold text-xs flex items-center gap-1.5 shadow-xl hover:scale-105 active:scale-95 transition backdrop-blur z-20"
+                className="absolute top-20 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-slate-950/85 border border-slate-700/80 text-white font-bold text-xs flex items-center gap-1.5 shadow-xl hover:scale-105 active:scale-95 transition backdrop-blur z-20 cursor-pointer"
               >
                 <VolumeX className="w-3.5 h-3.5 text-yellow-400" />
                 <span>Tap for Sound 🔊</span>
