@@ -121,6 +121,7 @@ export interface Translations {
   videoAdCloseWithoutReward: string;
   videoAdLoading: string;
   noAdAvailable: string;
+  adFailedToLoad: string;
   videoAdRewardPlayAgain: string;
   removeAdsPassTitle: string;
   removeAdsPassDesc: string;
@@ -265,6 +266,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     videoAdCloseWithoutReward: 'Close Without Reward',
     videoAdLoading: 'Loading Video Ad...',
     noAdAvailable: 'No ad available right now, try again later',
+    adFailedToLoad: 'Ad failed to load. Please try again.',
     videoAdRewardPlayAgain: 'START NEXT GAME',
     removeAdsPassTitle: 'NO ADS PASS',
     removeAdsPassDesc: 'Permanently skips all Play Again video ads.',
@@ -400,6 +402,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     videoAdCloseWithoutReward: 'Isara nang Walang Reward',
     videoAdLoading: 'Kinakarga ang Video Ad...',
     noAdAvailable: 'Walang available na ad ngayon, subukan muli mamaya',
+    adFailedToLoad: 'Hindi nag-load ang ad. Pakisubukan muli.',
     videoAdRewardPlayAgain: 'SIMULAN ANG SUSUNOD NA LARO',
     removeAdsPassTitle: 'NO ADS PASS',
     removeAdsPassDesc: 'Laktawan ang lahat ng Play Again video ads magpakailanman.',
@@ -535,6 +538,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     videoAdCloseWithoutReward: 'Cerrar sin Recompensa',
     videoAdLoading: 'Cargando Video del Anuncio...',
     noAdAvailable: 'No hay anuncios disponibles en este momento, inténtalo más tarde',
+    adFailedToLoad: 'Error al cargar el anuncio. Inténtalo de nuevo.',
     videoAdRewardPlayAgain: 'COMENZAR SIGUIENTE JUEGO',
     removeAdsPassTitle: 'PASE SIN ANUNCIOS',
     removeAdsPassDesc: 'Omite permanentemente todos los anuncios de Jugar de Nuevo.',
@@ -670,6 +674,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     videoAdCloseWithoutReward: '受け取らずに閉じる',
     videoAdLoading: '動画広告を読み込み中...',
     noAdAvailable: '現在利用可能な広告はありません。後でもう一度お試しください',
+    adFailedToLoad: '広告の読み込みに失敗しました。もう一度お試しください。',
     videoAdRewardPlayAgain: '次のゲームを開始',
     removeAdsPassTitle: '広告削除パス',
     removeAdsPassDesc: '再プレイ時の動画広告を常にスキップします。',

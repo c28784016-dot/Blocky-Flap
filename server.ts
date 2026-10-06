@@ -73,12 +73,34 @@ async function startServer() {
   }
 
   function cleanCData(str: string): string {
+    if (!str) return '';
     return str.replace(/<!\[CDATA\[(.*?)\]\]>/gis, '$1').trim();
   }
 
-  function parseVastXml(xml: string) {
+  function cleanUrlString(str: string): string {
+    return cleanCData(str).replace(/[\r\n\t\s]/g, '').trim();
+  }
+
+  interface ExtractedVastData {
+    success: boolean;
+    videoUrl?: string;
+    mediaFiles?: Array<{ url: string; type: string; width: number; height: number; bitrate: number }>;
+    duration?: number;
+    skipOffset?: number;
+    clickThrough?: string;
+    clickTracking?: string[];
+    impressionUrls?: string[];
+    trackingEvents?: Record<string, string[]>;
+    title?: string;
+    error?: string;
+    noAd?: boolean;
+    mode?: string;
+    fallback?: boolean;
+  }
+
+  function parseVastXml(xml: string): ExtractedVastData {
     if (!xml || !xml.includes('<VAST')) {
-      return { success: false, error: 'Invalid VAST XML returned' };
+      return { success: false, error: 'Invalid VAST XML returned', noAd: true };
     }
 
     // Extract Impression URLs
@@ -86,25 +108,27 @@ async function startServer() {
     const impRegex = /<Impression[^>]*>(.*?)<\/Impression>/gis;
     let impMatch;
     while ((impMatch = impRegex.exec(xml)) !== null) {
-      const url = cleanCData(impMatch[1]);
+      const url = cleanUrlString(impMatch[1]);
       if (url && url.startsWith('http')) impressionUrls.push(url);
     }
 
-    // Extract MediaFiles
+    // Extract MediaFiles: trim whitespace, clean CDATA
     const mediaFiles: Array<{ url: string; type: string; width: number; height: number; bitrate: number }> = [];
     const mediaRegex = /<MediaFile([^>]*)>(.*?)<\/MediaFile>/gis;
     let mediaMatch;
     while ((mediaMatch = mediaRegex.exec(xml)) !== null) {
-      const attrs = mediaMatch[1];
-      const url = cleanCData(mediaMatch[2]);
-      if (url && url.startsWith('http')) {
+      const attrs = mediaMatch[1] || '';
+      const rawUrl = mediaMatch[2] || '';
+      const url = cleanUrlString(rawUrl);
+      if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
         const typeMatch = attrs.match(/type=["'](.*?)["']/i);
         const widthMatch = attrs.match(/width=["'](.*?)["']/i);
         const heightMatch = attrs.match(/height=["'](.*?)["']/i);
         const bitrateMatch = attrs.match(/bitrate=["'](.*?)["']/i);
+        const type = (typeMatch ? typeMatch[1] : '').toLowerCase();
         mediaFiles.push({
           url,
-          type: typeMatch ? typeMatch[1] : 'video/mp4',
+          type: type || 'video/mp4',
           width: widthMatch ? parseInt(widthMatch[1], 10) || 640 : 640,
           height: heightMatch ? parseInt(heightMatch[1], 10) || 360 : 360,
           bitrate: bitrateMatch ? parseInt(bitrateMatch[1], 10) || 0 : 0,
@@ -112,18 +136,22 @@ async function startServer() {
       }
     }
 
-    // Prefer MP4 with good mobile resolution (480p or 720p or 360p)
-    const validMedia = mediaFiles.filter(
-      (m) =>
-        m.url &&
-        (m.url.startsWith('http://') || m.url.startsWith('https://')) &&
-        (m.type.toLowerCase().includes('mp4') ||
-          m.url.toLowerCase().includes('.mp4') ||
-          m.type.toLowerCase().includes('video'))
-    );
-    const mp4Files = validMedia.filter(
-      (m) => m.type.toLowerCase().includes('mp4') || m.url.toLowerCase().includes('.mp4')
-    );
+    // 2. BEST MEDIAFILE SELECTION:
+    // Loop over all <MediaFile> nodes and select URL with type="video/mp4" or ending in .mp4
+    const validMedia = mediaFiles.filter((m) => {
+      const isMp4Type = m.type.toLowerCase().includes('mp4');
+      const isMp4Url = m.url.toLowerCase().split('?')[0].endsWith('.mp4') || m.url.toLowerCase().includes('.mp4');
+      const isVideoType = m.type.toLowerCase().includes('video');
+      return isMp4Type || isMp4Url || isVideoType;
+    });
+
+    const mp4Files = validMedia.filter((m) => {
+      const isMp4Type = m.type.toLowerCase().includes('mp4');
+      const isMp4Url = m.url.toLowerCase().split('?')[0].endsWith('.mp4') || m.url.toLowerCase().includes('.mp4');
+      return isMp4Type || isMp4Url;
+    });
+
+    // Pick highest quality suitable mobile MP4
     const chosenMedia =
       mp4Files.find((m) => m.height <= 720 && m.height >= 360) ||
       mp4Files[0] ||
@@ -131,14 +159,14 @@ async function startServer() {
 
     // ClickThrough URL
     const clickThroughMatch = xml.match(/<ClickThrough[^>]*>(.*?)<\/ClickThrough>/is);
-    const clickThrough = clickThroughMatch ? cleanCData(clickThroughMatch[1]) : '';
+    const clickThrough = clickThroughMatch ? cleanUrlString(clickThroughMatch[1]) : '';
 
     // ClickTracking URLs
     const clickTracking: string[] = [];
     const clickTrackRegex = /<ClickTracking[^>]*>(.*?)<\/ClickTracking>/gis;
     let ctMatch;
     while ((ctMatch = clickTrackRegex.exec(xml)) !== null) {
-      const url = cleanCData(ctMatch[1]);
+      const url = cleanUrlString(ctMatch[1]);
       if (url && url.startsWith('http')) clickTracking.push(url);
     }
 
@@ -156,7 +184,7 @@ async function startServer() {
     let tMatch;
     while ((tMatch = trackRegex.exec(xml)) !== null) {
       const eventName = tMatch[1].trim();
-      const url = cleanCData(tMatch[2]);
+      const url = cleanUrlString(tMatch[2]);
       if (url && url.startsWith('http')) {
         if (!trackingEvents[eventName]) trackingEvents[eventName] = [];
         trackingEvents[eventName].push(url);
@@ -166,8 +194,8 @@ async function startServer() {
     const titleMatch = xml.match(/<AdTitle[^>]*>(.*?)<\/AdTitle>/is);
     const title = titleMatch ? cleanCData(titleMatch[1]) : 'HilltopAds Video';
 
-    if (!chosenMedia) {
-      return { success: false, error: 'No playable MediaFile found in VAST XML' };
+    if (!chosenMedia || !chosenMedia.url) {
+      return { success: false, error: 'No playable MediaFile found in VAST XML', noAd: true };
     }
 
     return {
@@ -182,6 +210,132 @@ async function startServer() {
       trackingEvents,
       title,
     };
+  }
+
+  // 1. HANDLE VAST WRAPPERS & REDIRECTS (CRITICAL):
+  // Recursively fetches <VASTAdTagURI> up to max 3 redirects to obtain the inline VAST XML with .mp4
+  async function resolveVastChain(
+    initialUrl: string,
+    userAgent: string,
+    referer: string,
+    ip: string,
+    maxRedirects = 3
+  ): Promise<ExtractedVastData> {
+    let currentUrl = initialUrl;
+    let redirectsCount = 0;
+
+    const accumulatedImpressions: string[] = [];
+    const accumulatedClickTracking: string[] = [];
+    const accumulatedTrackingEvents: Record<string, string[]> = {};
+    let fallbackClickThrough = '';
+
+    while (redirectsCount <= maxRedirects) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 6000);
+
+      let response: Response;
+      try {
+        response = await fetch(currentUrl, {
+          signal: controller.signal,
+          headers: {
+            'User-Agent': userAgent,
+            Referer: referer,
+            'X-Forwarded-For': ip,
+            Accept: 'application/xml, text/xml, */*',
+          },
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+
+      if (!response.ok) {
+        throw new Error(`VAST endpoint returned HTTP status ${response.status}`);
+      }
+
+      const xml = await response.text();
+
+      if (!xml || !xml.includes('<VAST')) {
+        return { success: false, error: 'Invalid VAST XML returned', noAd: true };
+      }
+
+      // Collect impressions from wrapper/inline
+      const impRegex = /<Impression[^>]*>(.*?)<\/Impression>/gis;
+      let impMatch;
+      while ((impMatch = impRegex.exec(xml)) !== null) {
+        const u = cleanUrlString(impMatch[1]);
+        if (u && u.startsWith('http') && !accumulatedImpressions.includes(u)) {
+          accumulatedImpressions.push(u);
+        }
+      }
+
+      // Collect clickTracking from wrapper/inline
+      const ctRegex = /<ClickTracking[^>]*>(.*?)<\/ClickTracking>/gis;
+      let ctMatch;
+      while ((ctMatch = ctRegex.exec(xml)) !== null) {
+        const u = cleanUrlString(ctMatch[1]);
+        if (u && u.startsWith('http') && !accumulatedClickTracking.includes(u)) {
+          accumulatedClickTracking.push(u);
+        }
+      }
+
+      // Collect tracking events from wrapper/inline
+      const trRegex = /<Tracking\s+event=["'](.*?)["'][^>]*>(.*?)<\/Tracking>/gis;
+      let trMatch;
+      while ((trMatch = trRegex.exec(xml)) !== null) {
+        const eventName = trMatch[1].trim();
+        const u = cleanUrlString(trMatch[2]);
+        if (u && u.startsWith('http')) {
+          if (!accumulatedTrackingEvents[eventName]) {
+            accumulatedTrackingEvents[eventName] = [];
+          }
+          if (!accumulatedTrackingEvents[eventName].includes(u)) {
+            accumulatedTrackingEvents[eventName].push(u);
+          }
+        }
+      }
+
+      // Collect clickThrough if present
+      const ctMatchDoc = xml.match(/<ClickThrough[^>]*>(.*?)<\/ClickThrough>/is);
+      if (ctMatchDoc) {
+        const u = cleanUrlString(ctMatchDoc[1]);
+        if (u && u.startsWith('http')) fallbackClickThrough = u;
+      }
+
+      // Check if this document contains MediaFiles
+      if (/<MediaFile[^>]*>/i.test(xml)) {
+        const parsed = parseVastXml(xml);
+        if (parsed.success && parsed.videoUrl) {
+          console.log(`[VAST Server] Resolved valid MP4 MediaFile at step ${redirectsCount}:`, parsed.videoUrl);
+          return {
+            ...parsed,
+            impressionUrls: Array.from(new Set([...accumulatedImpressions, ...(parsed.impressionUrls || [])])),
+            clickTracking: Array.from(new Set([...accumulatedClickTracking, ...(parsed.clickTracking || [])])),
+            clickThrough: parsed.clickThrough || fallbackClickThrough,
+            trackingEvents: {
+              ...accumulatedTrackingEvents,
+              ...(parsed.trackingEvents || {}),
+            },
+          };
+        }
+      }
+
+      // If NO <MediaFile> found, check for <VASTAdTagURI> (Wrapper)
+      const wrapperTagMatch = xml.match(/<VASTAdTagURI[^>]*>(.*?)<\/VASTAdTagURI>/is);
+      if (wrapperTagMatch) {
+        const nextUrl = cleanUrlString(wrapperTagMatch[1]);
+        if (nextUrl && nextUrl.startsWith('http') && redirectsCount < maxRedirects) {
+          console.log(`[VAST Server] Following VAST wrapper URI (${redirectsCount + 1}/${maxRedirects}) ->`, nextUrl);
+          currentUrl = nextUrl;
+          redirectsCount++;
+          continue;
+        }
+      }
+
+      // No MediaFile and no further wrapper tags
+      return { success: false, error: 'No playable MediaFile found in VAST XML chain', noAd: true };
+    }
+
+    return { success: false, error: 'Max VAST wrapper redirects exceeded', noAd: true };
   }
 
   const FALLBACK_SAMPLE_VIDEO_URL =
@@ -220,40 +374,9 @@ async function startServer() {
       const referer = (req.headers['referer'] || req.headers['origin'] || 'https://blockyflap.game').toString();
       const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString();
 
-      // Use a 5-second abort timeout so the request never hangs or causes 504 from proxy
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
+      const result = await resolveVastChain(vastUrl, userAgent, referer, ip, 3);
 
-      const response = await fetch(vastUrl, {
-        signal: controller.signal,
-        headers: {
-          'User-Agent': userAgent,
-          Referer: referer,
-          'X-Forwarded-For': ip,
-          Accept: 'application/xml, text/xml, */*',
-        },
-      });
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        // If upstream ad provider is temporarily down (e.g. 504), return resilient video ad fallback
-        return res.status(200).json({
-          success: true,
-          videoUrl: FALLBACK_SAMPLE_VIDEO_URL,
-          clickThroughUrl: 'https://googleads.github.io/googleads-ima-html5/vsi/',
-          duration: 15,
-          skipOffset: 10,
-          title: 'Partner Video Ad',
-          mode: isTestMode ? 'test' : 'live',
-          fallback: true,
-        });
-      }
-
-      const xml = await response.text();
-      const parsed = parseVastXml(xml);
-
-      // If XML parsed but had no valid MediaFile (e.g. empty VAST returned by ad provider)
-      if (!parsed.videoUrl) {
+      if (!result.success || !result.videoUrl) {
         if (!isTestMode) {
           return res.status(200).json({
             success: false,
@@ -267,18 +390,25 @@ async function startServer() {
           clickThroughUrl: 'https://googleads.github.io/googleads-ima-html5/vsi/',
           duration: 15,
           skipOffset: 10,
-          title: 'Partner Video Ad',
+          title: 'Google Partner Sample Ad',
           mode: 'test',
           fallback: true,
         });
       }
 
       res.status(200).json({
-        ...parsed,
+        ...result,
         mode: isTestMode ? 'test' : 'live',
       });
-    } catch {
-      // Always return 200 with fallback video on timeout or network error so user never gets broken JSON
+    } catch (err) {
+      console.error('[VAST API] Error resolving VAST chain:', err);
+      if (!isTestMode) {
+        return res.status(200).json({
+          success: false,
+          noAd: true,
+          error: 'No ad available right now, try again later',
+        });
+      }
       res.status(200).json({
         success: true,
         videoUrl: FALLBACK_SAMPLE_VIDEO_URL,
@@ -286,7 +416,7 @@ async function startServer() {
         duration: 15,
         skipOffset: 10,
         title: 'Partner Video Ad',
-        mode: isTestMode ? 'test' : 'live',
+        mode: 'test',
         fallback: true,
       });
     }

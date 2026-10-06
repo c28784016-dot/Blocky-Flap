@@ -2,31 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Volume2, VolumeX, X, ExternalLink, Award, CheckCircle2, AlertTriangle, Loader2, Play } from 'lucide-react';
 import type { Translations } from './i18n';
 import type { NeonTheme } from './themes';
-
-interface ParsedVastAd {
-  success: boolean;
-  videoUrl?: string;
-  duration?: number;
-  skipOffset?: number;
-  clickThrough?: string;
-  clickTracking?: string[];
-  impressionUrls?: string[];
-  trackingEvents?: Record<string, string[]>;
-  title?: string;
-  mode?: string;
-  fallback?: boolean;
-  error?: string;
-}
-
-const CLIENT_FALLBACK_VIDEO_AD: ParsedVastAd = {
-  success: true,
-  videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-  clickThrough: 'https://googleads.github.io/googleads-ima-html5/vsi/',
-  duration: 15,
-  skipOffset: 10,
-  title: 'Google Partner Sample Ad',
-  mode: 'test',
-};
+import { fetchVastVideoAd, type ParsedVastAd } from './vastFetcher';
 
 interface RewardedAdVideoModalProps {
   isOpen: boolean;
@@ -85,15 +61,30 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
       videoRef.current = video;
       if (!video) return;
 
-      // 1. Critical attributes for Android APK release (PWABuilder TWA / WebView)
+      // 3. VIDEO ELEMENT ATTRIBUTES (Android APK compatibility)
+      video.crossOrigin = 'anonymous';
+      video.setAttribute('crossorigin', 'anonymous');
       video.setAttribute('playsinline', '');
       video.setAttribute('webkit-playsinline', '');
       video.setAttribute('preload', 'auto');
       video.playsInline = true;
-      video.muted = isMuted;
-      video.defaultMuted = isMuted;
+      video.muted = true;
+      video.defaultMuted = true;
 
-      console.log('[VAST Ad] Mobile attributes applied: playsinline, webkit-playsinline, preload=auto, muted=true');
+      // 3. Maglagay ng video.onerror = function(e) event listener:
+      // Kapag nag-error ang pag-load ng video (.mp4), magpakita ng message sa user
+      // ("Ad failed to load. Please try again.") at i-close ang ad modal para hindi mag-hang sa itim na screen.
+      video.onerror = (e) => {
+        console.error('[VAST Ad] Video element onerror triggered:', e, video.error);
+        setIsBuffering(false);
+        const failMsg = t.adFailedToLoad || 'Ad failed to load. Please try again.';
+        if (onNoAdAvailable) {
+          onNoAdAvailable(failMsg);
+        }
+        onClose();
+      };
+
+      console.log('[VAST Ad] Mobile attributes applied: crossOrigin=anonymous, playsinline, webkit-playsinline, preload=auto, muted=true');
 
       // 2. Immediate async play with catch to respect Android policy
       const playPromise = video.play();
@@ -110,7 +101,7 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
           });
       }
     },
-    [isMuted]
+    [onNoAdAvailable, onClose, t.adFailedToLoad]
   );
 
   // Direct user gesture play trigger executed synchronously on click
@@ -128,6 +119,8 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
     setRequiresUserTap(false);
 
     // Apply strict attributes
+    video.crossOrigin = 'anonymous';
+    video.setAttribute('crossorigin', 'anonymous');
     video.setAttribute('playsinline', '');
     video.setAttribute('webkit-playsinline', '');
     video.setAttribute('preload', 'auto');
@@ -147,26 +140,38 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
           .catch((err) => {
             console.error('[VAST Ad] video.play() failed on TAP TO PLAY:', err);
             setIsBuffering(false);
-            setRequiresUserTap(true);
-            setErrorMsg('Unable to play video stream. Please check connection.');
+            const failMsg = t.adFailedToLoad || 'Ad failed to load. Please try again.';
+            if (onNoAdAvailable) {
+              onNoAdAvailable(failMsg);
+            }
+            onClose();
           });
       }
     } catch (err) {
       console.error('[VAST Ad] Error in video.load() or video.play():', err);
       setIsBuffering(false);
-      setRequiresUserTap(true);
+      const failMsg = t.adFailedToLoad || 'Ad failed to load. Please try again.';
+      if (onNoAdAvailable) {
+        onNoAdAvailable(failMsg);
+      }
+      onClose();
     }
   };
 
-  // Graceful video error handling
-  const handleVideoError = useCallback((e: React.SyntheticEvent<HTMLVideoElement, Event>) => {
-    const video = e.currentTarget;
-    console.error('[VAST Ad] Video element error encountered:', video.error);
-    setIsBuffering(false);
-    setErrorMsg('Ad playback encountered an issue on this device. You can claim your reward directly below.');
-    // In error case, user can still proceed
-    setCanClaim(true);
-  }, []);
+  // 3. Graceful video error handling: alert/show message and close ad modal immediately
+  const handleVideoError = useCallback(
+    (e: React.SyntheticEvent<HTMLVideoElement, Event>) => {
+      const video = e.currentTarget;
+      console.error('[VAST Ad] Video element error encountered:', video.error);
+      setIsBuffering(false);
+      const failMsg = t.adFailedToLoad || 'Ad failed to load. Please try again.';
+      if (onNoAdAvailable) {
+        onNoAdAvailable(failMsg);
+      }
+      onClose();
+    },
+    [onNoAdAvailable, onClose, t.adFailedToLoad]
+  );
 
   // Fetch VAST ad metadata on open
   useEffect(() => {
@@ -190,24 +195,13 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
 
     const loadVastAd = async () => {
       try {
-        console.log(`[VAST Ad] Requesting ad metadata (mode=${adMode})...`);
-        const res = await fetch(`/api/vast?mode=${adMode}`);
-        let data: any;
-
-        try {
-          const text = await res.text();
-          data = JSON.parse(text);
-        } catch (jsonErr) {
-          console.warn('[VAST Ad] JSON parsing fallback triggered:', jsonErr);
-          data = {
-            ...CLIENT_FALLBACK_VIDEO_AD,
-            mode: adMode,
-          };
-        }
+        const data = await fetchVastVideoAd(adMode);
 
         if (!isMounted) return;
 
-        // Check VAST MediaFile availability: if empty VAST or no MediaFile returned
+        // 1. CHECK VAST MEDIAFILE AVAILABILITY:
+        // Kung WALANG MediaFile / empty VAST ang ibinalik, magpakita ng notification na
+        // "No ad available right now, try again later" at i-close ang modal. Huwag magpakita ng itim na video screen.
         if (!data || data.noAd || !data.videoUrl || data.error === 'NO_AD_AVAILABLE') {
           console.warn('[VAST Ad] No valid MediaFile / empty VAST returned from provider');
           const noAdMsg = t.noAdAvailable || 'No ad available right now, try again later';
@@ -331,11 +325,6 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
     setShowExitConfirm(true);
   };
 
-  const handleDirectClaimFallback = () => {
-    onRewardGranted();
-    onClose();
-  };
-
   if (!isOpen) return null;
 
   const rewardLabel =
@@ -431,25 +420,12 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
           </div>
         )}
 
-        {errorMsg && (
-          <div className="p-6 text-center space-y-3 max-w-sm bg-slate-950/90 border border-amber-500/40 rounded-2xl shadow-2xl z-20 mx-4">
-            <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto" />
-            <p className="text-xs text-amber-200 font-semibold">{errorMsg}</p>
-            <button
-              type="button"
-              onClick={handleDirectClaimFallback}
-              className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 font-black text-xs uppercase tracking-wider transition shadow-lg active:scale-95"
-            >
-              {t.videoAdClaimBtn}
-            </button>
-          </div>
-        )}
-
         {adData?.videoUrl && (
           <>
             <video
               ref={handleVideoRef}
               src={adData.videoUrl}
+              crossOrigin="anonymous"
               playsInline
               autoPlay
               muted={isMuted}
