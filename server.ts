@@ -113,11 +113,21 @@ async function startServer() {
     }
 
     // Prefer MP4 with good mobile resolution (480p or 720p or 360p)
-    const mp4Files = mediaFiles.filter((m) => m.type.includes('mp4'));
+    const validMedia = mediaFiles.filter(
+      (m) =>
+        m.url &&
+        (m.url.startsWith('http://') || m.url.startsWith('https://')) &&
+        (m.type.toLowerCase().includes('mp4') ||
+          m.url.toLowerCase().includes('.mp4') ||
+          m.type.toLowerCase().includes('video'))
+    );
+    const mp4Files = validMedia.filter(
+      (m) => m.type.toLowerCase().includes('mp4') || m.url.toLowerCase().includes('.mp4')
+    );
     const chosenMedia =
-      mp4Files.find((m) => m.height <= 720 && m.height >= 480) ||
+      mp4Files.find((m) => m.height <= 720 && m.height >= 360) ||
       mp4Files[0] ||
-      mediaFiles[0];
+      validMedia[0];
 
     // ClickThrough URL
     const clickThroughMatch = xml.match(/<ClickThrough[^>]*>(.*?)<\/ClickThrough>/is);
@@ -242,8 +252,15 @@ async function startServer() {
       const xml = await response.text();
       const parsed = parseVastXml(xml);
 
-      // If XML parsed but had no videoUrl (e.g. empty VAST), use reliable fallback
+      // If XML parsed but had no valid MediaFile (e.g. empty VAST returned by ad provider)
       if (!parsed.videoUrl) {
+        if (!isTestMode) {
+          return res.status(200).json({
+            success: false,
+            noAd: true,
+            error: 'No ad available right now, try again later',
+          });
+        }
         return res.status(200).json({
           success: true,
           videoUrl: FALLBACK_SAMPLE_VIDEO_URL,
@@ -251,7 +268,7 @@ async function startServer() {
           duration: 15,
           skipOffset: 10,
           title: 'Partner Video Ad',
-          mode: isTestMode ? 'test' : 'live',
+          mode: 'test',
           fallback: true,
         });
       }

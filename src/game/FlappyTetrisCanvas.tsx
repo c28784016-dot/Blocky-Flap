@@ -3849,6 +3849,9 @@ export function FlappyTetrisCanvas() {
         t={t}
         onClose={handleCloseVideoAd}
         onRewardGranted={handleRewardGranted}
+        onNoAdAvailable={(msg) => {
+          showToastMessage(msg, 'warning', 3500);
+        }}
       />
     </div>
   );
