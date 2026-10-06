@@ -120,6 +120,13 @@ export interface Translations {
   videoAdKeepWatching: string;
   videoAdCloseWithoutReward: string;
   videoAdLoading: string;
+  videoAdRewardPlayAgain: string;
+  removeAdsPassTitle: string;
+  removeAdsPassDesc: string;
+  removeAdsPassActiveBadge: string;
+  removeAdsPassBuyBtn: string;
+  gamesPlayedLabel: string;
+  nextAdInLabel: string;
   fullscreenEnter: string;
   fullscreenExit: string;
   adModeTitle: string;
@@ -239,7 +246,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     legalLink: 'Privacy & Terms',
     privacyPolicy: 'Privacy Policy',
     termsOfService: 'Terms & Conditions',
-    reviveWatchAdBtn: '❤️ REVIVE (WATCH AD)',
+    reviveWatchAdBtn: 'FREE REVIVE ▶',
     revivingWaitText: '⏳ RETURN TO GAME TO REVIVE...',
     revivedAlert: '+1 EXTRA LIFE!',
     getFreeShieldBtn: '🛡️ GET FREE SHIELD',
@@ -256,6 +263,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     videoAdKeepWatching: 'Keep Watching',
     videoAdCloseWithoutReward: 'Close Without Reward',
     videoAdLoading: 'Loading Video Ad...',
+    videoAdRewardPlayAgain: 'START NEXT GAME',
+    removeAdsPassTitle: 'NO ADS PASS',
+    removeAdsPassDesc: 'Permanently skips all Play Again video ads.',
+    removeAdsPassActiveBadge: 'ACTIVE (NO ADS)',
+    removeAdsPassBuyBtn: 'GET REMOVE ADS PASS',
+    gamesPlayedLabel: 'GAMES PLAYED',
+    nextAdInLabel: 'NEXT AD IN',
     fullscreenEnter: 'Fullscreen',
     fullscreenExit: 'Exit Fullscreen',
     adModeTitle: 'AD MONETIZATION MODE',
@@ -366,7 +380,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     legalLink: 'Privacy at Tuntunin',
     privacyPolicy: 'Patakaran sa Privacy',
     termsOfService: 'Mga Tuntunin at Kundisyon',
-    reviveWatchAdBtn: '❤️ REVIVE (WATCH AD)',
+    reviveWatchAdBtn: 'FREE REVIVE ▶',
     revivingWaitText: '⏳ BUMALIK SA LARO PARA MA-REVIVE...',
     revivedAlert: '+1 EXTRA LIFE!',
     getFreeShieldBtn: '🛡️ GET FREE SHIELD',
@@ -383,6 +397,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     videoAdKeepWatching: 'Ipagpatuloy ang Panonood',
     videoAdCloseWithoutReward: 'Isara nang Walang Reward',
     videoAdLoading: 'Kinakarga ang Video Ad...',
+    videoAdRewardPlayAgain: 'SIMULAN ANG SUSUNOD NA LARO',
+    removeAdsPassTitle: 'NO ADS PASS',
+    removeAdsPassDesc: 'Laktawan ang lahat ng Play Again video ads magpakailanman.',
+    removeAdsPassActiveBadge: 'AKTIBO (WALANG ADS)',
+    removeAdsPassBuyBtn: 'KUNIN ANG REMOVE ADS PASS',
+    gamesPlayedLabel: 'MGA NALARONG LARO',
+    nextAdInLabel: 'SUSUNOD NA AD SA',
     fullscreenEnter: 'Full Screen',
     fullscreenExit: 'I-exit ang Full Screen',
     adModeTitle: 'MODO NG AD (TEST / LIVE)',
@@ -493,7 +514,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     legalLink: 'Privacidad y Términos',
     privacyPolicy: 'Política de Privacidad',
     termsOfService: 'Términos y Condiciones',
-    reviveWatchAdBtn: '❤️ REVIVE (WATCH AD)',
+    reviveWatchAdBtn: 'REVIVIR GRATIS ▶',
     revivingWaitText: '⏳ VUELVE AL JUEGO PARA REVIVIR...',
     revivedAlert: '¡+1 VIDA EXTRA!',
     getFreeShieldBtn: '🛡️ GET FREE SHIELD',
@@ -510,6 +531,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     videoAdKeepWatching: 'Seguir Viendo',
     videoAdCloseWithoutReward: 'Cerrar sin Recompensa',
     videoAdLoading: 'Cargando Video del Anuncio...',
+    videoAdRewardPlayAgain: 'COMENZAR SIGUIENTE JUEGO',
+    removeAdsPassTitle: 'PASE SIN ANUNCIOS',
+    removeAdsPassDesc: 'Omite permanentemente todos los anuncios de Jugar de Nuevo.',
+    removeAdsPassActiveBadge: 'ACTIVO (SIN ANUNCIOS)',
+    removeAdsPassBuyBtn: 'OBTENER PASE SIN ANUNCIOS',
+    gamesPlayedLabel: 'PARTIDAS JUGADAS',
+    nextAdInLabel: 'PRÓXIMO ANUNCIO EN',
     fullscreenEnter: 'Pantalla Completa',
     fullscreenExit: 'Salir de Pantalla Completa',
     adModeTitle: 'MODO DE ANUNCIOS',
@@ -620,7 +648,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     legalLink: '利用規約・プライバシー',
     privacyPolicy: 'プライバシーポリシー',
     termsOfService: '利用規約',
-    reviveWatchAdBtn: '❤️ REVIVE (WATCH AD)',
+    reviveWatchAdBtn: '無料復活 ▶',
     revivingWaitText: '⏳ ゲームに戻ると復活します...',
     revivedAlert: '+1 エクストラライフ！',
     getFreeShieldBtn: '🛡️ GET FREE SHIELD',
@@ -637,6 +665,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     videoAdKeepWatching: '視聴を続ける',
     videoAdCloseWithoutReward: '受け取らずに閉じる',
     videoAdLoading: '動画広告を読み込み中...',
+    videoAdRewardPlayAgain: '次のゲームを開始',
+    removeAdsPassTitle: '広告削除パス',
+    removeAdsPassDesc: '再プレイ時の動画広告を常にスキップします。',
+    removeAdsPassActiveBadge: '有効 (広告なし)',
+    removeAdsPassBuyBtn: '広告削除パスを取得',
+    gamesPlayedLabel: 'プレイ回数',
+    nextAdInLabel: '次の広告まで',
     fullscreenEnter: '全画面表示',
     fullscreenExit: '全画面を解除',
     adModeTitle: '広告モード設定',

@@ -14,6 +14,7 @@ import {
   Home,
   BookOpen,
   Shield,
+  ShieldCheck,
   FileText,
 } from 'lucide-react';
 import { sound } from './audio';
@@ -529,14 +530,52 @@ export function FlappyTetrisCanvas() {
   const [isShieldActive, setIsShieldActive] = useState<boolean>(false);
   const [shieldRemainingPct, setShieldRemainingPct] = useState<number>(1);
 
-  // HilltopAds VAST 3.0 Video Ad Integration states (Rewarded Revive & Free Shield)
-  const gameOverCountRef = useRef<number>(0);
+  // Frequency Logic: Death / Game Over counter
+  const [playCount, setPlayCount] = useState<number>(() => {
+    try {
+      const stored = localStorage.getItem('blocky_flap_game_over_count');
+      return stored ? parseInt(stored, 10) || 0 : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const playCountRef = useRef<number>(playCount);
+  const gameOverCountRef = useRef<number>(playCount);
+
+  // Remove Ads Pass state & ref (skips all Play Again ads)
+  const [hasRemoveAdsPass, setHasRemoveAdsPass] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('blocky_flap_remove_ads_pass') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const hasRemoveAdsPassRef = useRef<boolean>(hasRemoveAdsPass);
+
+  const handleToggleRemoveAdsPass = useCallback((enabled?: boolean) => {
+    const next = enabled !== undefined ? enabled : !hasRemoveAdsPassRef.current;
+    hasRemoveAdsPassRef.current = next;
+    setHasRemoveAdsPass(next);
+    try {
+      localStorage.setItem('blocky_flap_remove_ads_pass', next ? 'true' : 'false');
+    } catch {
+      // ignore
+    }
+    setGeneralToast(
+      next
+        ? (lang === 'tl' ? '🛡️ REMOVE ADS PASS: AKTIBO' : '🛡️ REMOVE ADS PASS: ACTIVE')
+        : (lang === 'tl' ? 'REMOVE ADS PASS: DEACTIVATED' : 'REMOVE ADS PASS: DEACTIVATED')
+    );
+    setTimeout(() => setGeneralToast(null), 3000);
+  }, [lang]);
+
+  // HilltopAds VAST 3.0 Video Ad Integration states (Rewarded Revive, Free Shield & Play Again)
   const [hasRevivedThisRun, setHasRevivedThisRun] = useState<boolean>(false);
   const hasRevivedThisRunRef = useRef<boolean>(false);
   const [hasFreeShieldNextGame, setHasFreeShieldNextGame] = useState<boolean>(false);
   const hasFreeShieldNextGameRef = useRef<boolean>(false);
   const [isVideoAdOpen, setIsVideoAdOpen] = useState<boolean>(false);
-  const [videoAdRewardType, setVideoAdRewardType] = useState<'revive' | 'shield'>('revive');
+  const [videoAdRewardType, setVideoAdRewardType] = useState<'revive' | 'shield' | 'playAgain'>('revive');
 
   // Ad Monetization Mode: 'test' (Google DoubleClick Safe Sample) vs 'live' (HilltopAds real revenue)
   const [adMode, setAdMode] = useState<'test' | 'live'>(() => {
@@ -1018,8 +1057,16 @@ export function FlappyTetrisCanvas() {
       setSubmittedRank(null);
       loadGlobalScores();
 
-      // Increment Game Over counter
+      // Increment Death / Game Over counter (+1)
       gameOverCountRef.current += 1;
+      const nextPlayCount = playCountRef.current + 1;
+      playCountRef.current = nextPlayCount;
+      setPlayCount(nextPlayCount);
+      try {
+        localStorage.setItem('blocky_flap_game_over_count', nextPlayCount.toString());
+      } catch {
+        // ignore
+      }
 
       setTimeout(() => {
         setGameState('GAMEOVER');
@@ -1040,55 +1087,6 @@ export function FlappyTetrisCanvas() {
     setVideoAdRewardType('shield');
     setIsVideoAdOpen(true);
   }, []);
-
-  const handleRewardGranted = useCallback(() => {
-    if (videoAdRewardType === 'revive') {
-      const eng = engineRef.current;
-      hasRevivedThisRunRef.current = true;
-      setHasRevivedThisRun(true);
-
-      // Revive player and continue current score (+1 Extra Life)
-      eng.player.x = 96;
-      eng.player.y = 260;
-      eng.player.vx = 0;
-      eng.player.vy = -3.5;
-      eng.player.angle = 0;
-      eng.isFastFalling = false;
-      eng.morphGrace = 150;
-      eng.shieldActive = true;
-      eng.shieldTimer = 300; // 5s protective shield on revive
-      eng.screenShake = 0;
-
-      // Push nearby obstacles forward so the revived player has safe space
-      for (const obs of eng.obstacles) {
-        if (obs.x > eng.player.x - 90 && obs.x < eng.player.x + 220) {
-          obs.x += 220;
-        }
-      }
-
-      eng.floatingTexts.push({
-        x: eng.player.x + 30,
-        y: eng.player.y - 30,
-        text: TRANSLATIONS[langRef.current].revivedAlert,
-        life: 1.4,
-        color: '#34d399',
-      });
-
-      eng.gameState = 'PLAYING';
-      setIsFastFalling(false);
-      setIsShieldActive(true);
-      setShieldRemainingPct(1);
-      setGameState('PLAYING');
-      sound.playShieldPickup();
-      showToastMessage('Reward Claimed! +1 Extra Life', 'success', 3500);
-    } else {
-      // Free Shield reward for next game
-      hasFreeShieldNextGameRef.current = true;
-      setHasFreeShieldNextGame(true);
-      sound.playShieldPickup();
-      showToastMessage(TRANSLATIONS[langRef.current].freeShieldGrantedToast, 'success', 3500);
-    }
-  }, [videoAdRewardType, showToastMessage]);
 
   // Start / Restart game
   const startGame = useCallback(() => {
@@ -1188,9 +1186,87 @@ export function FlappyTetrisCanvas() {
     spawnObstacle(400 + 100 + getObstacleSpacing(0), 1);
   }, [spawnObstacle]);
 
-  // Play Again button handler on Game Over screen
+  // Video ad reward granted handler (Revive, Shield, or Play Again)
+  const handleRewardGranted = useCallback(() => {
+    if (videoAdRewardType === 'playAgain') {
+      setIsVideoAdOpen(false);
+      startGame();
+      return;
+    }
+
+    if (videoAdRewardType === 'revive') {
+      const eng = engineRef.current;
+      hasRevivedThisRunRef.current = true;
+      setHasRevivedThisRun(true);
+
+      // Revive player and continue current score (+1 Extra Life)
+      eng.player.x = 96;
+      eng.player.y = 260;
+      eng.player.vx = 0;
+      eng.player.vy = -3.5;
+      eng.player.angle = 0;
+      eng.isFastFalling = false;
+      eng.morphGrace = 150;
+      eng.shieldActive = true;
+      eng.shieldTimer = 300; // 5s protective shield on revive
+      eng.screenShake = 0;
+
+      // Push nearby obstacles forward so the revived player has safe space
+      for (const obs of eng.obstacles) {
+        if (obs.x > eng.player.x - 90 && obs.x < eng.player.x + 220) {
+          obs.x += 220;
+        }
+      }
+
+      eng.floatingTexts.push({
+        x: eng.player.x + 30,
+        y: eng.player.y - 30,
+        text: TRANSLATIONS[langRef.current].revivedAlert,
+        life: 1.4,
+        color: '#34d399',
+      });
+
+      eng.gameState = 'PLAYING';
+      setIsFastFalling(false);
+      setIsShieldActive(true);
+      setShieldRemainingPct(1);
+      setGameState('PLAYING');
+      sound.playShieldPickup();
+      showToastMessage('Reward Claimed! +1 Extra Life', 'success', 3500);
+    } else {
+      // Free Shield reward for next game
+      hasFreeShieldNextGameRef.current = true;
+      setHasFreeShieldNextGame(true);
+      sound.playShieldPickup();
+      showToastMessage(TRANSLATIONS[langRef.current].freeShieldGrantedToast, 'success', 3500);
+    }
+  }, [videoAdRewardType, showToastMessage, startGame]);
+
+  const handleCloseVideoAd = useCallback(() => {
+    setIsVideoAdOpen(false);
+    if (videoAdRewardType === 'playAgain') {
+      startGame();
+    }
+  }, [videoAdRewardType, startGame]);
+
+  // Play Again button handler on Game Over screen with Frequency Logic (Every 3 games)
   const handlePlayAgainFromGameOver = useCallback(() => {
-    startGame();
+    // 1. REMOVE ADS PASS CHECK: If player has pass, skip immediately
+    if (hasRemoveAdsPassRef.current) {
+      startGame();
+      return;
+    }
+
+    // 2. FREQUENCY LOGIC: Check if playCount % 3 === 0 (3rd, 6th, 9th games)
+    const count = playCountRef.current;
+    if (count > 0 && count % 3 === 0) {
+      // Trigger VAST video ad before restarting the game
+      setVideoAdRewardType('playAgain');
+      setIsVideoAdOpen(true);
+    } else {
+      // Not the 3rd game: start immediately without ad
+      startGame();
+    }
   }, [startGame]);
 
   // Main game loop in canvas
@@ -2285,8 +2361,10 @@ export function FlappyTetrisCanvas() {
         cycleTheme();
       } else if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
         e.preventDefault();
-        if (gameState === 'START' || gameState === 'GAMEOVER') {
+        if (gameState === 'START') {
           startGame();
+        } else if (gameState === 'GAMEOVER') {
+          handlePlayAgainFromGameOver();
         } else if (gameState === 'PLAYING') {
           handleJump();
         } else if (gameState === 'PAUSED') {
@@ -3358,15 +3436,15 @@ export function FlappyTetrisCanvas() {
             )}
           </div>
 
-          {/* Rewarded Video Ad Button: REVIVE (WATCH AD) - 1x per game */}
+          {/* Rewarded Video Ad Button: FREE REVIVE ▶ - 1x per game */}
           {!hasRevivedThisRun && (
             <button
               id="revive-watch-ad-btn"
               type="button"
               onClick={handleReviveWatchAd}
-              className="w-full max-w-xs py-3 px-6 rounded-full font-black text-sm uppercase tracking-widest text-slate-950 bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 shadow-[0_0_25px_rgba(52,211,153,0.65)] active:scale-95 transition mb-2 flex items-center justify-center gap-1.5 animate-pulse"
+              className="w-full max-w-xs py-3 px-6 rounded-full font-black text-sm uppercase tracking-widest text-slate-950 bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 shadow-[0_0_22px_rgba(52,211,153,0.7)] hover:shadow-[0_0_30px_rgba(52,211,153,0.9)] ring-1 ring-emerald-300/60 active:scale-95 transition-all duration-150 mb-2.5 flex items-center justify-center gap-2 cursor-pointer animate-pulse"
             >
-              <span>{t.reviveWatchAdBtn}</span>
+              <span className="font-mono">{t.reviveWatchAdBtn}</span>
             </button>
           )}
 
@@ -3609,6 +3687,54 @@ export function FlappyTetrisCanvas() {
               </p>
             </div>
 
+            {/* Remove Ads Pass & Ad Frequency Status Section */}
+            <div className="pt-2 border-t border-slate-800 space-y-2 text-left">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+                  <span>{t.removeAdsPassTitle}</span>
+                </span>
+                <span
+                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                    hasRemoveAdsPass
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                      : 'bg-slate-800 text-slate-400 border border-slate-700'
+                  }`}
+                >
+                  {hasRemoveAdsPass ? t.removeAdsPassActiveBadge : 'INACTIVE'}
+                </span>
+              </div>
+
+              <button
+                id="toggle-remove-ads-pass-btn"
+                type="button"
+                onClick={() => handleToggleRemoveAdsPass()}
+                className={`w-full py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition active:scale-95 ${
+                  hasRemoveAdsPass
+                    ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300 hover:bg-emerald-900/60'
+                    : 'bg-gradient-to-r from-amber-500/20 to-yellow-500/20 border-amber-500/40 text-amber-300 hover:from-amber-500/30 hover:to-yellow-500/30'
+                }`}
+              >
+                <ShieldCheck className="w-4 h-4 text-amber-400" />
+                <span>
+                  {hasRemoveAdsPass ? '✓ REMOVE ADS PASS ACTIVE (TAP TO TOGGLE)' : `🛡️ ${t.removeAdsPassBuyBtn}`}
+                </span>
+              </button>
+
+              <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono bg-slate-950/50 px-2.5 py-1.5 rounded-lg border border-slate-800">
+                <span>{t.gamesPlayedLabel}: <strong className="text-cyan-300">{playCount}</strong></span>
+                <span>
+                  {hasRemoveAdsPass
+                    ? 'ADS SKIPPED'
+                    : `${t.nextAdInLabel}: ${3 - (playCount % 3 === 0 ? 0 : playCount % 3)}`}
+                </span>
+              </div>
+
+              <p className="text-[10px] text-slate-400 leading-relaxed">
+                {t.removeAdsPassDesc}
+              </p>
+            </div>
+
             {/* Game Guide Section */}
             <div className="pt-2 border-t border-slate-800 space-y-1.5 text-left">
               <div className="flex items-center justify-between">
@@ -3721,7 +3847,7 @@ export function FlappyTetrisCanvas() {
         adMode={adMode}
         currentTheme={currentTheme}
         t={t}
-        onClose={() => setIsVideoAdOpen(false)}
+        onClose={handleCloseVideoAd}
         onRewardGranted={handleRewardGranted}
       />
     </div>

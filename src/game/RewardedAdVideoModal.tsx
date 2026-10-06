@@ -30,7 +30,7 @@ const CLIENT_FALLBACK_VIDEO_AD: ParsedVastAd = {
 
 interface RewardedAdVideoModalProps {
   isOpen: boolean;
-  rewardType: 'revive' | 'shield';
+  rewardType: 'revive' | 'shield' | 'playAgain';
   adMode?: 'test' | 'live';
   currentTheme: NeonTheme;
   t: Translations;
@@ -229,7 +229,11 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
   if (!isOpen) return null;
 
   const rewardLabel =
-    rewardType === 'revive' ? t.videoAdRewardRevive : t.videoAdRewardShield;
+    rewardType === 'revive'
+      ? t.videoAdRewardRevive
+      : rewardType === 'shield'
+      ? t.videoAdRewardShield
+      : t.videoAdRewardPlayAgain;
 
   return (
     <div
@@ -383,7 +387,9 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
             className="w-full py-3.5 sm:py-4 px-5 rounded-2xl font-black text-sm uppercase tracking-widest text-slate-950 bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 shadow-[0_0_30px_rgba(52,211,153,0.85)] active:scale-95 transition flex items-center justify-center gap-2 animate-bounce cursor-pointer"
           >
             <CheckCircle2 className="w-5 h-5 text-slate-950 shrink-0" />
-            <span>{t.videoAdClaimBtn}</span>
+            <span>
+              {rewardType === 'playAgain' ? t.videoAdRewardPlayAgain : t.videoAdClaimBtn}
+            </span>
           </button>
         ) : (
           <div className="w-full py-2.5 px-4 rounded-xl bg-slate-900/85 border border-slate-700/70 text-slate-300 text-center font-mono font-bold text-xs flex items-center justify-center gap-2 backdrop-blur">
