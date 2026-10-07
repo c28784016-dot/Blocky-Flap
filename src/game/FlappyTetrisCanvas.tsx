@@ -14,7 +14,6 @@ import {
   Home,
   BookOpen,
   Shield,
-  ShieldCheck,
   FileText,
 } from 'lucide-react';
 import { sound } from './audio';
@@ -542,32 +541,16 @@ export function FlappyTetrisCanvas() {
   const playCountRef = useRef<number>(playCount);
   const gameOverCountRef = useRef<number>(playCount);
 
-  // Remove Ads Pass state & ref (skips all Play Again ads)
-  const [hasRemoveAdsPass, setHasRemoveAdsPass] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('blocky_flap_remove_ads_pass') === 'true';
-    } catch {
-      return false;
-    }
-  });
-  const hasRemoveAdsPassRef = useRef<boolean>(hasRemoveAdsPass);
-
-  const handleToggleRemoveAdsPass = useCallback((enabled?: boolean) => {
-    const next = enabled !== undefined ? enabled : !hasRemoveAdsPassRef.current;
-    hasRemoveAdsPassRef.current = next;
-    setHasRemoveAdsPass(next);
-    try {
-      localStorage.setItem('blocky_flap_remove_ads_pass', next ? 'true' : 'false');
-    } catch {
-      // ignore
-    }
-    setGeneralToast(
-      next
-        ? (lang === 'tl' ? '🛡️ REMOVE ADS PASS: AKTIBO' : '🛡️ REMOVE ADS PASS: ACTIVE')
-        : (lang === 'tl' ? 'REMOVE ADS PASS: DEACTIVATED' : 'REMOVE ADS PASS: DEACTIVATED')
-    );
-    setTimeout(() => setGeneralToast(null), 3000);
-  }, [lang]);
+  // Remove Ads Pass ref (skips all Play Again ads if active)
+  const hasRemoveAdsPassRef = useRef<boolean>(
+    (() => {
+      try {
+        return localStorage.getItem('blocky_flap_remove_ads_pass') === 'true';
+      } catch {
+        return false;
+      }
+    })()
+  );
 
   // HilltopAds VAST 3.0 Video Ad Integration states (Rewarded Revive, Free Shield & Play Again)
   const [hasRevivedThisRun, setHasRevivedThisRun] = useState<boolean>(false);
@@ -577,31 +560,8 @@ export function FlappyTetrisCanvas() {
   const [isVideoAdOpen, setIsVideoAdOpen] = useState<boolean>(false);
   const [videoAdRewardType, setVideoAdRewardType] = useState<'revive' | 'shield' | 'playAgain'>('revive');
 
-  // Ad Monetization Mode: 'test' (Google DoubleClick Safe Sample) vs 'live' (HilltopAds real revenue)
-  const [adMode, setAdMode] = useState<'test' | 'live'>(() => {
-    try {
-      const stored = localStorage.getItem('blocky_flap_ad_mode');
-      if (stored === 'live' || stored === 'test') return stored;
-    } catch {
-      // ignore
-    }
-    return 'test'; // Defaults to safe test ad mode so developer never gets invalid click bans
-  });
-
-  const handleSetAdMode = useCallback((mode: 'test' | 'live') => {
-    setAdMode(mode);
-    try {
-      localStorage.setItem('blocky_flap_ad_mode', mode);
-    } catch {
-      // ignore
-    }
-    setGeneralToast(
-      mode === 'test'
-        ? '🧪 Test Ad Mode Active (Safe for testing)'
-        : '⚡ Live HilltopAds Active (Real Earnings)'
-    );
-    setTimeout(() => setGeneralToast(null), 3500);
-  }, []);
+  // Official Production Release: Live ads (HilltopAds real revenue) permanently locked as default
+  const adMode: 'live' = 'live';
 
   // Keep body[data-game-state] synced so Clean HUD CSS blocks any ad overlays during active gameplay
   useEffect(() => {
@@ -3621,7 +3581,7 @@ export function FlappyTetrisCanvas() {
             </div>
 
             {/* Sound Setting Row */}
-            <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
+            <div className="pt-2.5 border-t border-slate-800 flex items-center justify-between">
               <span className="text-xs font-bold text-slate-400">8-BIT AUDIO</span>
               <button
                 type="button"
@@ -3637,106 +3597,8 @@ export function FlappyTetrisCanvas() {
               </button>
             </div>
 
-            {/* Ad Mode (Test vs Live) Section */}
-            <div className="pt-2 border-t border-slate-800 space-y-2 text-left">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
-                  <span>📺</span>
-                  <span>{t.adModeTitle}</span>
-                </span>
-                <span
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
-                    adMode === 'test'
-                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                      : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                  }`}
-                >
-                  {adMode === 'test' ? 'TEST (SAFE)' : 'LIVE'}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  id="admode-test-btn"
-                  type="button"
-                  onClick={() => handleSetAdMode('test')}
-                  className={`py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 active:scale-95 ${
-                    adMode === 'test'
-                      ? 'bg-amber-950/70 border-amber-400 text-amber-300 shadow-[0_0_12px_rgba(251,191,36,0.35)] ring-1 ring-amber-400/50'
-                      : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
-                  }`}
-                >
-                  <span>{t.adModeTest}</span>
-                </button>
-                <button
-                  id="admode-live-btn"
-                  type="button"
-                  onClick={() => handleSetAdMode('live')}
-                  className={`py-2 px-3 rounded-xl border text-xs font-bold transition flex items-center justify-center gap-1.5 active:scale-95 ${
-                    adMode === 'live'
-                      ? 'bg-emerald-950/70 border-emerald-400 text-emerald-300 shadow-[0_0_12px_rgba(52,211,153,0.35)] ring-1 ring-emerald-400/50'
-                      : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
-                  }`}
-                >
-                  <span>{t.adModeLive}</span>
-                </button>
-              </div>
-
-              <p className="text-[10px] text-slate-400 leading-relaxed">
-                {adMode === 'test' ? t.adModeTestDesc : t.adModeLiveDesc}
-              </p>
-            </div>
-
-            {/* Remove Ads Pass & Ad Frequency Status Section */}
-            <div className="pt-2 border-t border-slate-800 space-y-2 text-left">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-                  <span>{t.removeAdsPassTitle}</span>
-                </span>
-                <span
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
-                    hasRemoveAdsPass
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                      : 'bg-slate-800 text-slate-400 border border-slate-700'
-                  }`}
-                >
-                  {hasRemoveAdsPass ? t.removeAdsPassActiveBadge : 'INACTIVE'}
-                </span>
-              </div>
-
-              <button
-                id="toggle-remove-ads-pass-btn"
-                type="button"
-                onClick={() => handleToggleRemoveAdsPass()}
-                className={`w-full py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition active:scale-95 ${
-                  hasRemoveAdsPass
-                    ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300 hover:bg-emerald-900/60'
-                    : 'bg-gradient-to-r from-amber-500/20 to-yellow-500/20 border-amber-500/40 text-amber-300 hover:from-amber-500/30 hover:to-yellow-500/30'
-                }`}
-              >
-                <ShieldCheck className="w-4 h-4 text-amber-400" />
-                <span>
-                  {hasRemoveAdsPass ? '✓ REMOVE ADS PASS ACTIVE (TAP TO TOGGLE)' : `🛡️ ${t.removeAdsPassBuyBtn}`}
-                </span>
-              </button>
-
-              <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono bg-slate-950/50 px-2.5 py-1.5 rounded-lg border border-slate-800">
-                <span>{t.gamesPlayedLabel}: <strong className="text-cyan-300">{playCount}</strong></span>
-                <span>
-                  {hasRemoveAdsPass
-                    ? 'ADS SKIPPED'
-                    : `${t.nextAdInLabel}: ${3 - (playCount % 3 === 0 ? 0 : playCount % 3)}`}
-                </span>
-              </div>
-
-              <p className="text-[10px] text-slate-400 leading-relaxed">
-                {t.removeAdsPassDesc}
-              </p>
-            </div>
-
             {/* Game Guide Section */}
-            <div className="pt-2 border-t border-slate-800 space-y-1.5 text-left">
+            <div className="pt-2.5 border-t border-slate-800 space-y-1.5 text-left">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
                   <HelpCircle className="w-3.5 h-3.5 text-sky-400" />

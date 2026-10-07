@@ -25,20 +25,31 @@ export const GOOGLE_IMA_TEST_VAST_URL =
 export const CLIENT_FALLBACK_VIDEO_AD: ParsedVastAd = {
   success: true,
   videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-  clickThrough: 'https://googleads.github.io/googleads-ima-html5/vsi/',
+  clickThrough: undefined, // No hardcoded fallback domain
   duration: 15,
   skipOffset: 10,
-  title: 'Google Partner Sample Ad',
+  title: 'Sample Video Ad',
   mode: 'test',
 };
 
-// 2. BEST MEDIAFILE EXTRACTION HELPER: Trim whitespace, newlines, and CDATA tags
+// 2. BEST MEDIAFILE EXTRACTION HELPER: Trim whitespace, newlines, and un-wrap nested CDATA tags
 export function cleanVastUrl(str?: string | null): string {
   if (!str) return '';
-  return str
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, '$1')
-    .replace(/[\r\n\t\s]/g, '')
-    .trim();
+  let cleaned = str.trim();
+  while (cleaned.includes('<![CDATA[') || cleaned.includes(']]>')) {
+    cleaned = cleaned.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, '$1').trim();
+  }
+  return cleaned.replace(/[\r\n\t\s]/g, '').trim();
+}
+
+export function isValidHttpUrl(url?: string | null): boolean {
+  if (!url) return false;
+  const trimmed = url.trim();
+  return (
+    (trimmed.startsWith('http://') || trimmed.startsWith('https://')) &&
+    !trimmed.includes('googleads.github.io') &&
+    !trimmed.includes('example.com')
+  );
 }
 
 export function cleanCDataText(str?: string | null): string {
@@ -106,42 +117,95 @@ export function parseVastXmlWithDOMParser(xmlString: string): ParsedVastDocument
       }
     }
 
-    // B. MediaFiles extraction (Loop through all <MediaFile> nodes)
-    const mediaNodes = xmlDoc.getElementsByTagName('MediaFile');
+    // B. MediaFiles & VideoClicks extraction (pairing each MediaFile with its own Linear VideoClicks ClickThrough)
     const mediaCandidates: Array<{
       url: string;
       type: string;
       width: number;
       height: number;
       isMp4: boolean;
+      associatedClickThrough?: string;
     }> = [];
 
-    for (let i = 0; i < mediaNodes.length; i++) {
-      const node = mediaNodes[i];
-      const rawUrl = node.textContent || '';
-      const url = cleanVastUrl(rawUrl);
+    const linearNodes = xmlDoc.getElementsByTagName('Linear');
+    if (linearNodes.length > 0) {
+      for (let i = 0; i < linearNodes.length; i++) {
+        const linear = linearNodes[i];
 
-      if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
-        const typeAttr = (node.getAttribute('type') || '').toLowerCase().trim();
-        const width = parseInt(node.getAttribute('width') || '0', 10) || 640;
-        const height = parseInt(node.getAttribute('height') || '0', 10) || 360;
+        // 1. DYNAMIC VAST CLICKTHROUGH EXTRACTION:
+        // Extract <ClickThrough> specifically inside <VideoClicks> tag within this Linear
+        let linearCt = '';
+        const vcNodes = linear.getElementsByTagName('VideoClicks');
+        for (let v = 0; v < vcNodes.length; v++) {
+          const ctList = vcNodes[v].getElementsByTagName('ClickThrough');
+          for (let c = 0; c < ctList.length; c++) {
+            const cleaned = cleanVastUrl(ctList[c].textContent);
+            if (isValidHttpUrl(cleaned)) {
+              linearCt = cleaned;
+              break;
+            }
+          }
+          if (linearCt) break;
+        }
 
-        const urlWithoutQuery = url.split('?')[0].toLowerCase();
-        const isMp4Type = typeAttr.includes('mp4') || typeAttr === 'video/mp4';
-        const isMp4Ext = urlWithoutQuery.endsWith('.mp4') || url.toLowerCase().includes('.mp4');
-        const isMp4 = isMp4Type || isMp4Ext;
+        const mfNodes = linear.getElementsByTagName('MediaFile');
+        for (let m = 0; m < mfNodes.length; m++) {
+          const node = mfNodes[m];
+          const rawUrl = node.textContent || '';
+          const url = cleanVastUrl(rawUrl);
 
-        mediaCandidates.push({
-          url,
-          type: typeAttr || 'video/mp4',
-          width,
-          height,
-          isMp4,
-        });
+          if (isValidHttpUrl(url)) {
+            const typeAttr = (node.getAttribute('type') || '').toLowerCase().trim();
+            const width = parseInt(node.getAttribute('width') || '0', 10) || 640;
+            const height = parseInt(node.getAttribute('height') || '0', 10) || 360;
+            const urlWithoutQuery = url.split('?')[0].toLowerCase();
+            const isMp4Type = typeAttr.includes('mp4') || typeAttr === 'video/mp4';
+            const isMp4Ext = urlWithoutQuery.endsWith('.mp4') || url.toLowerCase().includes('.mp4');
+            const isMp4 = isMp4Type || isMp4Ext;
+
+            mediaCandidates.push({
+              url,
+              type: typeAttr || 'video/mp4',
+              width,
+              height,
+              isMp4,
+              associatedClickThrough: linearCt,
+            });
+          }
+        }
+      }
+    }
+
+    // Fallback if no mediaCandidates found inside Linear tags
+    if (mediaCandidates.length === 0) {
+      const mediaNodes = xmlDoc.getElementsByTagName('MediaFile');
+      for (let i = 0; i < mediaNodes.length; i++) {
+        const node = mediaNodes[i];
+        const rawUrl = node.textContent || '';
+        const url = cleanVastUrl(rawUrl);
+
+        if (isValidHttpUrl(url)) {
+          const typeAttr = (node.getAttribute('type') || '').toLowerCase().trim();
+          const width = parseInt(node.getAttribute('width') || '0', 10) || 640;
+          const height = parseInt(node.getAttribute('height') || '0', 10) || 360;
+          const urlWithoutQuery = url.split('?')[0].toLowerCase();
+          const isMp4Type = typeAttr.includes('mp4') || typeAttr === 'video/mp4';
+          const isMp4Ext = urlWithoutQuery.endsWith('.mp4') || url.toLowerCase().includes('.mp4');
+          const isMp4 = isMp4Type || isMp4Ext;
+
+          mediaCandidates.push({
+            url,
+            type: typeAttr || 'video/mp4',
+            width,
+            height,
+            isMp4,
+          });
+        }
       }
     }
 
     // Best MediaFile selection: prioritize type="video/mp4" or URL ending in .mp4
+    let chosenClickThrough: string | undefined = undefined;
     if (mediaCandidates.length > 0) {
       const mp4List = mediaCandidates.filter((m) => m.isMp4);
       const chosen =
@@ -152,6 +216,9 @@ export function parseVastXmlWithDOMParser(xmlString: string): ParsedVastDocument
 
       if (chosen && chosen.url) {
         result.mediaFileUrl = chosen.url;
+        if (chosen.associatedClickThrough && isValidHttpUrl(chosen.associatedClickThrough)) {
+          chosenClickThrough = chosen.associatedClickThrough;
+        }
       }
     }
 
@@ -160,21 +227,43 @@ export function parseVastXmlWithDOMParser(xmlString: string): ParsedVastDocument
       const wrapperNodes = xmlDoc.getElementsByTagName('VASTAdTagURI');
       for (let i = 0; i < wrapperNodes.length; i++) {
         const u = cleanVastUrl(wrapperNodes[i].textContent);
-        if (u && (u.startsWith('http://') || u.startsWith('https://'))) {
+        if (isValidHttpUrl(u)) {
           result.wrapperUri = u;
           break;
         }
       }
     }
 
-    // D. ClickThrough
-    const clickThroughNodes = xmlDoc.getElementsByTagName('ClickThrough');
-    if (clickThroughNodes.length > 0) {
-      const ct = cleanVastUrl(clickThroughNodes[0].textContent);
-      if (ct && (ct.startsWith('http://') || ct.startsWith('https://'))) {
-        result.clickThrough = ct;
+    // D. 1. DYNAMIC VAST CLICKTHROUGH EXTRACTION:
+    // If not already paired with chosen MediaFile, extract from <VideoClicks> -> <ClickThrough>
+    if (!chosenClickThrough) {
+      const videoClicksNodes = xmlDoc.getElementsByTagName('VideoClicks');
+      for (let i = 0; i < videoClicksNodes.length; i++) {
+        const ctList = videoClicksNodes[i].getElementsByTagName('ClickThrough');
+        for (let j = 0; j < ctList.length; j++) {
+          const ct = cleanVastUrl(ctList[j].textContent);
+          if (isValidHttpUrl(ct)) {
+            chosenClickThrough = ct;
+            break;
+          }
+        }
+        if (chosenClickThrough) break;
       }
     }
+
+    // Secondary fallback: check any root <ClickThrough> tag
+    if (!chosenClickThrough) {
+      const clickThroughNodes = xmlDoc.getElementsByTagName('ClickThrough');
+      for (let i = 0; i < clickThroughNodes.length; i++) {
+        const ct = cleanVastUrl(clickThroughNodes[i].textContent);
+        if (isValidHttpUrl(ct)) {
+          chosenClickThrough = ct;
+          break;
+        }
+      }
+    }
+
+    result.clickThrough = chosenClickThrough;
 
     // E. ClickTracking
     const ctTrackNodes = xmlDoc.getElementsByTagName('ClickTracking');
@@ -210,7 +299,6 @@ export function parseVastXmlWithDOMParser(xmlString: string): ParsedVastDocument
     }
 
     // H. SkipOffset
-    const linearNodes = xmlDoc.getElementsByTagName('Linear');
     if (linearNodes.length > 0) {
       const skipAttr = linearNodes[0].getAttribute('skipoffset');
       if (skipAttr) {
@@ -303,7 +391,7 @@ export async function resolveClientVastChain(
         videoUrl: doc.mediaFileUrl,
         duration: finalDuration,
         skipOffset: finalSkipOffset,
-        clickThrough: finalClickThrough,
+        clickThrough: isValidHttpUrl(finalClickThrough) ? finalClickThrough : undefined,
         clickTracking: accumulatedClickTracking,
         impressionUrls: accumulatedImpressions,
         trackingEvents: accumulatedTrackingEvents,
@@ -330,7 +418,7 @@ export async function resolveClientVastChain(
 }
 
 // Master Fetcher: calls `/api/vast` proxy first, with fallback to DOMParser recursive resolution
-export async function fetchVastVideoAd(adMode: 'test' | 'live'): Promise<ParsedVastAd> {
+export async function fetchVastVideoAd(adMode: 'test' | 'live' = 'live'): Promise<ParsedVastAd> {
   console.log(`[VAST Ad] Requesting ad metadata (mode=${adMode})...`);
 
   // 1. Try server proxy endpoint

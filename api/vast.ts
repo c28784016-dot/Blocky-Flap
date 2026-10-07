@@ -16,17 +16,31 @@ export default async function handler(req: any, res: any) {
 
   const mode = (typeof req.query.mode === 'string' ? req.query.mode.toLowerCase() : '').trim();
   const vastUrl =
-    mode === 'live'
-      ? DEFAULT_HILLTOP_VAST_URL
-      : `${GOOGLE_IMA_TEST_VAST_URL}&correlator=${Date.now()}`;
+    mode === 'test'
+      ? `${GOOGLE_IMA_TEST_VAST_URL}&correlator=${Date.now()}`
+      : DEFAULT_HILLTOP_VAST_URL;
 
   function cleanCData(str: string): string {
     if (!str) return '';
-    return str.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, '$1').trim();
+    let cleaned = str.trim();
+    while (cleaned.includes('<![CDATA[') || cleaned.includes(']]>')) {
+      cleaned = cleaned.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gi, '$1').trim();
+    }
+    return cleaned;
   }
 
   function cleanUrlString(str: string): string {
     return cleanCData(str).replace(/[\r\n\t\s]/g, '').trim();
+  }
+
+  function isValidHttpUrl(url?: string | null): boolean {
+    if (!url) return false;
+    const trimmed = url.trim();
+    return (
+      (trimmed.startsWith('http://') || trimmed.startsWith('https://')) &&
+      !trimmed.includes('googleads.github.io') &&
+      !trimmed.includes('example.com')
+    );
   }
 
   function parseDurationToSeconds(durStr: string): number {
@@ -89,8 +103,28 @@ export default async function handler(req: any, res: any) {
       mediaFiles.find((m) => m.type.includes('video')) ||
       mediaFiles[0];
 
-    const clickThroughMatch = xml.match(/<ClickThrough[^>]*>(.*?)<\/ClickThrough>/is);
-    const clickThrough = clickThroughMatch ? cleanUrlString(clickThroughMatch[1]) : '';
+    // 1. DYNAMIC VAST CLICKTHROUGH EXTRACTION:
+    // Extract <ClickThrough> specifically inside <VideoClicks> tag
+    let clickThrough: string | undefined = undefined;
+    const videoClicksMatch = xml.match(/<VideoClicks[^>]*>([\s\S]*?)<\/VideoClicks>/i);
+    if (videoClicksMatch) {
+      const ctMatch = videoClicksMatch[1].match(/<ClickThrough[^>]*>([\s\S]*?)<\/ClickThrough>/i);
+      if (ctMatch) {
+        const cleaned = cleanUrlString(ctMatch[1]);
+        if (isValidHttpUrl(cleaned)) {
+          clickThrough = cleaned;
+        }
+      }
+    }
+    if (!clickThrough) {
+      const anyCtMatch = xml.match(/<ClickThrough[^>]*>([\s\S]*?)<\/ClickThrough>/i);
+      if (anyCtMatch) {
+        const cleaned = cleanUrlString(anyCtMatch[1]);
+        if (isValidHttpUrl(cleaned)) {
+          clickThrough = cleaned;
+        }
+      }
+    }
 
     const clickTracking: string[] = [];
     const clickTrackRegex = /<ClickTracking[^>]*>(.*?)<\/ClickTracking>/gis;
@@ -179,21 +213,25 @@ export default async function handler(req: any, res: any) {
         }
       }
 
-      const ctMatchDoc = xml.match(/<ClickThrough[^>]*>(.*?)<\/ClickThrough>/is);
-      if (ctMatchDoc) {
-        const u = cleanUrlString(ctMatchDoc[1]);
-        if (u && u.startsWith('http')) fallbackClickThrough = u;
+      const ctDocMatch = xml.match(/<VideoClicks[^>]*>([\s\S]*?)<\/VideoClicks>/i) || xml.match(/<ClickThrough[^>]*>([\s\S]*?)<\/ClickThrough>/i);
+      if (ctDocMatch) {
+        const ctInner = ctDocMatch[0].match(/<ClickThrough[^>]*>([\s\S]*?)<\/ClickThrough>/i);
+        if (ctInner) {
+          const u = cleanUrlString(ctInner[1]);
+          if (isValidHttpUrl(u)) fallbackClickThrough = u;
+        }
       }
 
       // Check MediaFile
       if (/<MediaFile[^>]*>/i.test(xml)) {
         const parsed: any = parseVastXml(xml);
         if (parsed.success && parsed.videoUrl) {
+          const resolvedClickThrough = parsed.clickThrough || (fallbackClickThrough && isValidHttpUrl(fallbackClickThrough) ? fallbackClickThrough : undefined);
           return res.status(200).json({
             ...parsed,
             impressionUrls: Array.from(new Set([...accumulatedImpressions, ...(parsed.impressionUrls || [])])),
             clickTracking: Array.from(new Set([...accumulatedClickTracking, ...(parsed.clickTracking || [])])),
-            clickThrough: parsed.clickThrough || fallbackClickThrough,
+            clickThrough: resolvedClickThrough,
             trackingEvents: {
               ...accumulatedTrackingEvents,
               ...(parsed.trackingEvents || {}),
@@ -220,10 +258,10 @@ export default async function handler(req: any, res: any) {
       return res.status(200).json({
         success: true,
         videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-        clickThroughUrl: 'https://googleads.github.io/googleads-ima-html5/vsi/',
+        clickThrough: undefined,
         duration: 15,
         skipOffset: 10,
-        title: 'Google Partner Sample Ad (Test)',
+        title: 'Sample Video Ad',
         mode: 'test',
       });
     }
@@ -238,10 +276,10 @@ export default async function handler(req: any, res: any) {
       return res.status(200).json({
         success: true,
         videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-        clickThroughUrl: 'https://googleads.github.io/googleads-ima-html5/vsi/',
+        clickThrough: undefined,
         duration: 15,
         skipOffset: 10,
-        title: 'Google Partner Sample Ad (Test Fallback)',
+        title: 'Sample Video Ad',
         mode: 'test',
       });
     }

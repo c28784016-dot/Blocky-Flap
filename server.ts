@@ -74,11 +74,25 @@ async function startServer() {
 
   function cleanCData(str: string): string {
     if (!str) return '';
-    return str.replace(/<!\[CDATA\[(.*?)\]\]>/gis, '$1').trim();
+    let cleaned = str.trim();
+    while (cleaned.includes('<![CDATA[') || cleaned.includes(']]>')) {
+      cleaned = cleaned.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/gis, '$1').trim();
+    }
+    return cleaned;
   }
 
   function cleanUrlString(str: string): string {
     return cleanCData(str).replace(/[\r\n\t\s]/g, '').trim();
+  }
+
+  function isValidHttpUrl(url?: string | null): boolean {
+    if (!url) return false;
+    const trimmed = url.trim();
+    return (
+      (trimmed.startsWith('http://') || trimmed.startsWith('https://')) &&
+      !trimmed.includes('googleads.github.io') &&
+      !trimmed.includes('example.com')
+    );
   }
 
   interface ExtractedVastData {
@@ -157,9 +171,28 @@ async function startServer() {
       mp4Files[0] ||
       validMedia[0];
 
-    // ClickThrough URL
-    const clickThroughMatch = xml.match(/<ClickThrough[^>]*>(.*?)<\/ClickThrough>/is);
-    const clickThrough = clickThroughMatch ? cleanUrlString(clickThroughMatch[1]) : '';
+    // 1. DYNAMIC VAST CLICKTHROUGH EXTRACTION:
+    // Extract <ClickThrough> specifically inside <VideoClicks> tag
+    let clickThrough: string | undefined = undefined;
+    const videoClicksMatch = xml.match(/<VideoClicks[^>]*>([\s\S]*?)<\/VideoClicks>/i);
+    if (videoClicksMatch) {
+      const ctMatch = videoClicksMatch[1].match(/<ClickThrough[^>]*>([\s\S]*?)<\/ClickThrough>/i);
+      if (ctMatch) {
+        const cleaned = cleanUrlString(ctMatch[1]);
+        if (isValidHttpUrl(cleaned)) {
+          clickThrough = cleaned;
+        }
+      }
+    }
+    if (!clickThrough) {
+      const anyCtMatch = xml.match(/<ClickThrough[^>]*>([\s\S]*?)<\/ClickThrough>/i);
+      if (anyCtMatch) {
+        const cleaned = cleanUrlString(anyCtMatch[1]);
+        if (isValidHttpUrl(cleaned)) {
+          clickThrough = cleaned;
+        }
+      }
+    }
 
     // ClickTracking URLs
     const clickTracking: string[] = [];
@@ -294,11 +327,14 @@ async function startServer() {
         }
       }
 
-      // Collect clickThrough if present
-      const ctMatchDoc = xml.match(/<ClickThrough[^>]*>(.*?)<\/ClickThrough>/is);
-      if (ctMatchDoc) {
-        const u = cleanUrlString(ctMatchDoc[1]);
-        if (u && u.startsWith('http')) fallbackClickThrough = u;
+      // Collect clickThrough if present inside <VideoClicks> or <ClickThrough>
+      const ctDocMatch = xml.match(/<VideoClicks[^>]*>([\s\S]*?)<\/VideoClicks>/i) || xml.match(/<ClickThrough[^>]*>([\s\S]*?)<\/ClickThrough>/i);
+      if (ctDocMatch) {
+        const ctInner = ctDocMatch[0].match(/<ClickThrough[^>]*>([\s\S]*?)<\/ClickThrough>/i);
+        if (ctInner) {
+          const u = cleanUrlString(ctInner[1]);
+          if (isValidHttpUrl(u)) fallbackClickThrough = u;
+        }
       }
 
       // Check if this document contains MediaFiles
@@ -306,11 +342,12 @@ async function startServer() {
         const parsed = parseVastXml(xml);
         if (parsed.success && parsed.videoUrl) {
           console.log(`[VAST Server] Resolved valid MP4 MediaFile at step ${redirectsCount}:`, parsed.videoUrl);
+          const resolvedClickThrough = parsed.clickThrough || (fallbackClickThrough && isValidHttpUrl(fallbackClickThrough) ? fallbackClickThrough : undefined);
           return {
             ...parsed,
             impressionUrls: Array.from(new Set([...accumulatedImpressions, ...(parsed.impressionUrls || [])])),
             clickTracking: Array.from(new Set([...accumulatedClickTracking, ...(parsed.clickTracking || [])])),
-            clickThrough: parsed.clickThrough || fallbackClickThrough,
+            clickThrough: resolvedClickThrough,
             trackingEvents: {
               ...accumulatedTrackingEvents,
               ...(parsed.trackingEvents || {}),
@@ -350,11 +387,11 @@ async function startServer() {
     let vastUrl = typeof req.query.url === 'string' && req.query.url ? req.query.url.trim() : '';
 
     if (!vastUrl) {
-      if (mode === 'live') {
-        vastUrl = DEFAULT_HILLTOP_VAST_URL;
-      } else {
-        // Default to Google DoubleClick Test VAST for safety against invalid clicks
+      if (mode === 'test') {
         vastUrl = buildGoogleTestVastUrl();
+      } else {
+        // Official Production Release: Permanently default to live HilltopAds VAST
+        vastUrl = DEFAULT_HILLTOP_VAST_URL;
       }
     } else if (vastUrl.includes('pubads.g.doubleclick.net')) {
       // Normalize Google DoubleClick test tag to ensure linear video sample output
@@ -363,7 +400,7 @@ async function startServer() {
       if (!vastUrl.includes('correlator')) vastUrl += `&correlator=${Date.now()}`;
     }
 
-    const isTestMode = vastUrl.includes('doubleclick.net') || mode !== 'live';
+    const isTestMode = vastUrl.includes('doubleclick.net') || mode === 'test';
 
     try {
       const rawUa = (req.headers['user-agent'] || '').toString();
@@ -387,10 +424,10 @@ async function startServer() {
         return res.status(200).json({
           success: true,
           videoUrl: FALLBACK_SAMPLE_VIDEO_URL,
-          clickThroughUrl: 'https://googleads.github.io/googleads-ima-html5/vsi/',
+          clickThrough: undefined,
           duration: 15,
           skipOffset: 10,
-          title: 'Google Partner Sample Ad',
+          title: 'Sample Video Ad',
           mode: 'test',
           fallback: true,
         });
@@ -412,10 +449,10 @@ async function startServer() {
       res.status(200).json({
         success: true,
         videoUrl: FALLBACK_SAMPLE_VIDEO_URL,
-        clickThroughUrl: 'https://googleads.github.io/googleads-ima-html5/vsi/',
+        clickThrough: undefined,
         duration: 15,
         skipOffset: 10,
-        title: 'Partner Video Ad',
+        title: 'Sample Video Ad',
         mode: 'test',
         fallback: true,
       });

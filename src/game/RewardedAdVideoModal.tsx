@@ -18,7 +18,7 @@ interface RewardedAdVideoModalProps {
 export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
   isOpen,
   rewardType,
-  adMode = 'test',
+  adMode = 'live',
   currentTheme,
   t,
   onClose,
@@ -28,7 +28,9 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
   const [loading, setLoading] = useState<boolean>(true);
   const [adData, setAdData] = useState<ParsedVastAd | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [secondsRemaining, setSecondsRemaining] = useState<number>(15);
+  // 1. WAIT FOR VIDEO METADATA: Do not show '0s' initially; wait for loadedmetadata
+  const [secondsRemaining, setSecondsRemaining] = useState<number | null>(null);
+  const [hasMetadata, setHasMetadata] = useState<boolean>(false);
   // canClaim is strictly false initially and ONLY becomes true upon video.onended
   const [canClaim, setCanClaim] = useState<boolean>(false);
   // Default muted to true to bypass strict Android WebView / Chrome TWA autoplay policy
@@ -55,6 +57,21 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
     [adMode]
   );
 
+  // 1. WAIT FOR VIDEO METADATA:
+  // Hintayin muna ang video.onloadedmetadata event bago simulan ang countdown calculation para makuha ang totoong video.duration
+  const handleLoadedMetadata = useCallback((videoEl?: HTMLVideoElement) => {
+    const video = videoEl || videoRef.current;
+    if (!video) return;
+    const dur = video.duration;
+    console.log('[VAST Ad] video.onloadedmetadata fired. Raw duration:', dur);
+    if (dur && !isNaN(dur) && isFinite(dur) && dur > 0) {
+      const remainingTime = Math.max(0, Math.ceil(dur - video.currentTime));
+      setSecondsRemaining(remainingTime);
+      setHasMetadata(true);
+      setIsBuffering(false);
+    }
+  }, []);
+
   // Callback ref to configure mobile Android APK / TWA attributes immediately upon DOM insertion
   const handleVideoRef = useCallback(
     (video: HTMLVideoElement | null) => {
@@ -70,6 +87,14 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
       video.playsInline = true;
       video.muted = true;
       video.defaultMuted = true;
+
+      // Attach onloadedmetadata handler to capture real duration
+      video.onloadedmetadata = () => {
+        handleLoadedMetadata(video);
+      };
+      if (video.readyState >= 1 && video.duration && !isNaN(video.duration) && isFinite(video.duration) && video.duration > 0) {
+        handleLoadedMetadata(video);
+      }
 
       // 3. Maglagay ng video.onerror = function(e) event listener:
       // Kapag nag-error ang pag-load ng video (.mp4), magpakita ng message sa user
@@ -101,7 +126,7 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
           });
       }
     },
-    [onNoAdAvailable, onClose, t.adFailedToLoad]
+    [handleLoadedMetadata, onNoAdAvailable, onClose, t.adFailedToLoad]
   );
 
   // Direct user gesture play trigger executed synchronously on click
@@ -183,6 +208,9 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
       setRequiresUserTap(false);
       setIsBuffering(false);
       setShowExitConfirm(false);
+      setHasMetadata(false);
+      setSecondsRemaining(null);
+      setProgressPct(0);
       pingedUrlsRef.current.clear();
       return;
     }
@@ -190,8 +218,13 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
     let isMounted = true;
     setLoading(true);
     setErrorMsg(null);
+    setCanClaim(false);
     setRequiresUserTap(false);
     setIsBuffering(false);
+    setShowExitConfirm(false);
+    setHasMetadata(false);
+    setSecondsRemaining(null);
+    setProgressPct(0);
 
     const loadVastAd = async () => {
       try {
@@ -225,8 +258,8 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
 
         console.log('[VAST Ad] Valid MediaFile found:', url);
         setAdData(data);
-        const requiredDuration = Math.min(Math.max(data.skipOffset || 10, 8), 20);
-        setSecondsRemaining(requiredDuration);
+        // Do NOT set secondsRemaining to 0 or an arbitrary number here.
+        // Wait for video.onloadedmetadata to extract true video.duration.
         setLoading(false);
 
         // Ping Impression URLs
@@ -251,19 +284,26 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
     };
   }, [isOpen, sendPing, adMode, onClose, onNoAdAvailable, t.noAdAvailable]);
 
-  // Video playback time update and event tracking
+  // 2. ACCURATE COUNTDOWN UPDATE:
+  // Sa timeupdate event listener ng video, i-compute ang natitirang segundo:
+  // const remainingTime = Math.max(0, Math.ceil(video.duration - video.currentTime));
+  // Dynamic na i-update ang top badge UI sa `${remainingTime}s` at ang bottom text sa `Reward sa loob ng ${remainingTime}s`.
   const handleTimeUpdate = () => {
     const video = videoRef.current;
-    if (!video || !video.duration) return;
+    if (!video || !video.duration || isNaN(video.duration) || !isFinite(video.duration) || video.duration <= 0) {
+      return;
+    }
 
     const current = video.currentTime;
     const total = video.duration;
-    const pct = Math.min(100, (current / total) * 100);
+    const pct = Math.min(100, Math.max(0, (current / total) * 100));
     setProgressPct(pct);
 
-    const requiredDuration = Math.min(Math.max(adData?.skipOffset || 10, 8), 20);
-    const remaining = Math.max(0, Math.ceil(requiredDuration - current));
-    setSecondsRemaining(remaining);
+    const remainingTime = Math.max(0, Math.ceil(total - current));
+    setSecondsRemaining(remainingTime);
+    if (!hasMetadata) {
+      setHasMetadata(true);
+    }
 
     // Ping quartile tracking events
     if (adData?.trackingEvents) {
@@ -285,26 +325,47 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
     }
   };
 
+  // 3. REWARD TRIGGER:
+  // Siguraduhing mag-i-trigger lang ang pagbibigay ng reward kapag natapos nang 100% ang video playback (video.onended event).
   const handleVideoEnded = () => {
+    console.log('[VAST Ad] video.onended fired - video completed 100%');
     setCanClaim(true);
     setSecondsRemaining(0);
     setProgressPct(100);
+    setIsBuffering(false);
     if (adData?.trackingEvents?.complete) {
       adData.trackingEvents.complete.forEach((u) => sendPing(u));
     }
   };
 
+  const clickThroughUrl = (adData?.clickThrough || '').trim();
+  const hasValidClickThrough = Boolean(
+    clickThroughUrl &&
+    (clickThroughUrl.startsWith('http://') || clickThroughUrl.startsWith('https://')) &&
+    !clickThroughUrl.includes('googleads.github.io') &&
+    !clickThroughUrl.includes('example.com')
+  );
+
+  // 3. SAFE EXTERNAL OPENING:
+  // Kapag pinindot ang 'BISITAHIN ANG SPONSOR' (kung may valid URL), gamitin ang:
+  // window.open(clickThroughUrl, '_blank', 'noopener,noreferrer');
   const handleVisitSponsor = (e?: React.MouseEvent) => {
-    if (e) e.stopPropagation();
+    if (e) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+    if (!hasValidClickThrough || !clickThroughUrl) {
+      console.warn('[VAST Ad] No valid ClickThrough URL found in VAST XML');
+      return;
+    }
     if (adData?.clickTracking) {
       adData.clickTracking.forEach((u) => sendPing(u));
     }
-    if (adData?.clickThrough) {
-      try {
-        window.open(adData.clickThrough, '_blank', 'noopener,noreferrer');
-      } catch {
-        // fallback
-      }
+    try {
+      console.log('[VAST Ad] Opening verified sponsor landing page:', clickThroughUrl);
+      window.open(clickThroughUrl, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      console.error('[VAST Ad] Failed to open sponsor URL:', err);
     }
   };
 
@@ -375,9 +436,14 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span className="text-[11px] uppercase tracking-wide">Ready!</span>
               </span>
+            ) : !hasMetadata || secondsRemaining === null ? (
+              <span className="text-cyan-300 flex items-center gap-1.5">
+                <Loader2 className="w-3 h-3 animate-spin text-cyan-400 shrink-0" />
+                <span className="text-[11px] font-sans font-semibold tracking-wide">Loading ad...</span>
+              </span>
             ) : (
               <span className="text-amber-400 flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
                 <span className="text-[11px]">{secondsRemaining}s</span>
               </span>
             )}
@@ -430,6 +496,7 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
               autoPlay
               muted={isMuted}
               preload="auto"
+              onLoadedMetadata={(e) => handleLoadedMetadata(e.currentTarget)}
               onTimeUpdate={handleTimeUpdate}
               onPlay={handleVideoPlay}
               onWaiting={() => setIsBuffering(true)}
@@ -444,7 +511,7 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
               onClick={() => {
                 if (requiresUserTap) {
                   handleTapToPlay();
-                } else {
+                } else if (hasValidClickThrough) {
                   handleVisitSponsor();
                 }
               }}
@@ -525,10 +592,12 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
           </button>
         ) : (
           <div className="w-full py-2.5 px-4 rounded-xl bg-slate-900/85 border border-slate-700/70 text-slate-300 text-center font-mono font-bold text-xs flex items-center justify-center gap-2 backdrop-blur">
-            {isBuffering ? (
+            {!hasMetadata || secondsRemaining === null || isBuffering ? (
               <>
                 <Loader2 className="w-3.5 h-3.5 text-cyan-400 animate-spin shrink-0" />
-                <span className="text-cyan-300">Buffering video stream...</span>
+                <span className="text-cyan-300 font-sans font-semibold">
+                  {isBuffering ? 'Buffering video stream...' : (t.videoAdLoading || 'Loading ad...')}
+                </span>
               </>
             ) : (
               <>
@@ -541,12 +610,14 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
           </div>
         )}
 
-        {/* Visit Sponsor button */}
-        {adData?.clickThrough && (
+        {/* 2. REMOVE ALL HARDCODED / DUMMY FALLBACK LINKS:
+            KAPAG WALANG NAHANAP na valid ClickThrough URL sa VAST XML:
+            ITAGO (hide) o i-disable ang 'BISITAHIN ANG SPONSOR' button para hindi mapindot ng user at hindi magbukas ng maling site. */}
+        {hasValidClickThrough && (
           <button
             type="button"
-            onClick={() => handleVisitSponsor()}
-            className="w-full py-2.5 px-4 rounded-xl border border-slate-700/80 hover:border-cyan-400/80 bg-slate-950/80 hover:bg-slate-900 text-cyan-300 hover:text-cyan-200 text-xs font-extrabold tracking-wider flex items-center justify-center gap-2 transition active:scale-95 shadow-md backdrop-blur"
+            onClick={(e) => handleVisitSponsor(e)}
+            className="w-full py-2.5 px-4 rounded-xl border border-slate-700/80 hover:border-cyan-400/80 bg-slate-950/80 hover:bg-slate-900 text-cyan-300 hover:text-cyan-200 text-xs font-extrabold tracking-wider flex items-center justify-center gap-2 transition active:scale-95 shadow-md backdrop-blur cursor-pointer"
           >
             <span>{t.videoAdVisitSponsor}</span>
             <ExternalLink className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
