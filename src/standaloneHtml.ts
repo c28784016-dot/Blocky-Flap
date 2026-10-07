@@ -217,7 +217,7 @@ export const STANDALONE_HTML_CODE = `<!DOCTYPE html>
     }
     .touch-controls {
       position: absolute;
-      bottom: 24px;
+      bottom: calc(18px + env(safe-area-inset-bottom, 0px));
       left: 0;
       width: 100%;
       padding: 0 20px;

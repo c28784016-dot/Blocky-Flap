@@ -2640,11 +2640,14 @@ export function FlappyTetrisCanvas() {
       {gameState === 'PLAYING' && (
         <div
           id="floating-instructions-guide"
-          className={`absolute bottom-28 left-1/2 -translate-x-1/2 z-20 pointer-events-none transition-all duration-1000 transform ${
+          className={`absolute left-1/2 -translate-x-1/2 z-20 pointer-events-none transition-all duration-1000 transform ${
             showControlsGuide
               ? 'opacity-100 translate-y-0 scale-100'
               : 'opacity-0 translate-y-3 scale-95 pointer-events-none'
           }`}
+          style={{
+            bottom: 'calc(110px + env(safe-area-inset-bottom, 0px))',
+          }}
         >
           <div
             className="px-4 py-2 rounded-full bg-slate-950/90 backdrop-blur-md border flex items-center gap-2 font-bold text-[11px] sm:text-xs tracking-wide shadow-xl whitespace-nowrap"
@@ -2664,7 +2667,10 @@ export function FlappyTetrisCanvas() {
       {gameState === 'PLAYING' && (
         <div
           id="touch-controls-container"
-          className="absolute bottom-0 left-0 w-full px-4 sm:px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-2 flex justify-between items-center pointer-events-none z-10"
+          className="absolute left-0 w-full px-4 sm:px-6 flex justify-between items-center pointer-events-none z-10"
+          style={{
+            bottom: 'calc(18px + env(safe-area-inset-bottom, 0px))',
+          }}
         >
           {/* Left Thumb: Jump */}
           <button
