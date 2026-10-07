@@ -552,6 +552,45 @@ export function FlappyTetrisCanvas() {
     })()
   );
 
+  // Standalone / APK Fullscreen Mode detection for elevated touch controls
+  const [isStandaloneMode, setIsStandaloneMode] = useState<boolean>(() => {
+    try {
+      return (
+        window.matchMedia('(display-mode: standalone)').matches ||
+        window.matchMedia('(display-mode: fullscreen)').matches ||
+        // @ts-expect-error navigator.standalone exists on iOS Safari PWA
+        window.navigator.standalone === true
+      );
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      const standaloneMq = window.matchMedia('(display-mode: standalone)');
+      const fullscreenMq = window.matchMedia('(display-mode: fullscreen)');
+      const checkMode = () => {
+        setIsStandaloneMode(
+          standaloneMq.matches ||
+          fullscreenMq.matches ||
+          // @ts-expect-error navigator.standalone exists on iOS Safari PWA
+          window.navigator.standalone === true
+        );
+      };
+      standaloneMq.addEventListener?.('change', checkMode);
+      fullscreenMq.addEventListener?.('change', checkMode);
+      window.addEventListener('resize', checkMode);
+      return () => {
+        standaloneMq.removeEventListener?.('change', checkMode);
+        fullscreenMq.removeEventListener?.('change', checkMode);
+        window.removeEventListener('resize', checkMode);
+      };
+    } catch {
+      // ignore
+    }
+  }, []);
+
   // HilltopAds VAST 3.0 Video Ad Integration states (Rewarded Revive, Free Shield & Play Again)
   const [hasRevivedThisRun, setHasRevivedThisRun] = useState<boolean>(false);
   const hasRevivedThisRunRef = useRef<boolean>(false);
@@ -2646,7 +2685,9 @@ export function FlappyTetrisCanvas() {
               : 'opacity-0 translate-y-3 scale-95 pointer-events-none'
           }`}
           style={{
-            bottom: 'calc(120px + env(safe-area-inset-bottom, 0px))',
+            bottom: isStandaloneMode
+              ? 'calc(195px + env(safe-area-inset-bottom, 0px))'
+              : 'calc(165px + env(safe-area-inset-bottom, 0px))',
           }}
         >
           <div
@@ -2667,9 +2708,11 @@ export function FlappyTetrisCanvas() {
       {gameState === 'PLAYING' && (
         <div
           id="touch-controls-container"
-          className="absolute left-0 w-full px-4 sm:px-6 flex justify-between items-center pointer-events-none z-10"
+          className="touch-controls absolute left-0 w-full px-4 sm:px-6 flex justify-between items-center pointer-events-none z-10"
           style={{
-            bottom: 'calc(28px + env(safe-area-inset-bottom, 0px))',
+            bottom: isStandaloneMode
+              ? 'calc(98px + env(safe-area-inset-bottom, 0px))'
+              : 'calc(68px + env(safe-area-inset-bottom, 0px))',
           }}
         >
           {/* Left Thumb: Jump */}

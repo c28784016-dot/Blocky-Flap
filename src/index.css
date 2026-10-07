@@ -18,13 +18,13 @@ html, body, #root {
 /* Touch Controls & Safe Area Positioning for Mobile & Standalone Fullscreen Android APK */
 #touch-controls-container,
 .touch-controls {
-  bottom: calc(28px + env(safe-area-inset-bottom, 0px)) !important;
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px)) !important;
 }
 
-@media (display-mode: standalone) {
+@media (display-mode: standalone), (display-mode: fullscreen) {
   #touch-controls-container,
   .touch-controls {
-    bottom: calc(30px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(98px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
 
