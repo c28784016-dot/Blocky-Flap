@@ -217,7 +217,7 @@ export const STANDALONE_HTML_CODE = `<!DOCTYPE html>
     }
     .touch-controls {
       position: absolute;
-      bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+      bottom: calc(28px + env(safe-area-inset-bottom, 0px)) !important;
       left: 0;
       width: 100%;
       padding: 0 20px;
@@ -226,6 +226,11 @@ export const STANDALONE_HTML_CODE = `<!DOCTYPE html>
       align-items: center;
       pointer-events: none;
       z-index: 10;
+    }
+    @media (display-mode: standalone) {
+      .touch-controls {
+        bottom: calc(30px + env(safe-area-inset-bottom, 0px)) !important;
+      }
     }
     .touch-btn {
       pointer-events: auto;

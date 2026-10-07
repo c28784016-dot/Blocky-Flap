@@ -2646,7 +2646,7 @@ export function FlappyTetrisCanvas() {
               : 'opacity-0 translate-y-3 scale-95 pointer-events-none'
           }`}
           style={{
-            bottom: 'calc(110px + env(safe-area-inset-bottom, 0px))',
+            bottom: 'calc(120px + env(safe-area-inset-bottom, 0px))',
           }}
         >
           <div
@@ -2669,7 +2669,7 @@ export function FlappyTetrisCanvas() {
           id="touch-controls-container"
           className="absolute left-0 w-full px-4 sm:px-6 flex justify-between items-center pointer-events-none z-10"
           style={{
-            bottom: 'calc(18px + env(safe-area-inset-bottom, 0px))',
+            bottom: 'calc(28px + env(safe-area-inset-bottom, 0px))',
           }}
         >
           {/* Left Thumb: Jump */}
