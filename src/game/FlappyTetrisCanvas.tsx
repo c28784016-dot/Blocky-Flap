@@ -1764,18 +1764,11 @@ export function FlappyTetrisCanvas() {
         }
       }
 
-      // RENDERING CANVAS
-      ctx.save();
-
-      if (eng.screenShake > 0) {
-        const sx = (Math.random() - 0.5) * eng.screenShake;
-        const sy = (Math.random() - 0.5) * eng.screenShake;
-        ctx.translate(sx, sy);
-      }
-
+      // RENDERING CANVAS:
+      // Clear entire canvas on default screen matrix
       ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
-      // Track active wall vertical offset so the bottom Tetris stack & floor follow the wall's motion
+      // Track active wall vertical offset (for engine diagnostics only, isolated from background)
       const activeWall = eng.obstacles.find((o) => !o.passed && o.x + o.width >= eng.player.x - 20) || eng.obstacles[0];
       if (activeWall && activeWall.baseGapY !== undefined) {
         eng.wallOffsetY = activeWall.gapY - activeWall.baseGapY;
@@ -1783,8 +1776,20 @@ export function FlappyTetrisCanvas() {
         eng.wallOffsetY = 0;
       }
 
-      // 1. FUTURISTIC NEON CYBERPUNK ARCADE ENVIRONMENT
+      // 1. ISOLATED BACKGROUND RENDERING LAYER:
+      // Completely independent from obstacle wall sway, obstacle calculations, and screen shake.
+      ctx.save();
       drawCyberpunkBackground(ctx, WIDTH, HEIGHT, eng, activeTheme);
+      ctx.restore();
+
+      // 2. FOREGROUND & GAMEPLAY PLAYFIELD LAYER (OBSTACLES, PLAYER, PARTICLES):
+      // Apply screen shake only to the gameplay elements
+      ctx.save();
+      if (eng.screenShake > 0) {
+        const sx = (Math.random() - 0.5) * eng.screenShake;
+        const sy = (Math.random() - 0.5) * eng.screenShake;
+        ctx.translate(sx, sy);
+      }
 
       // 2. OBSTACLES: SOLID 3D TETRIS BRICK WALLS
       eng.obstacles.forEach((obs) => {
@@ -2301,6 +2306,9 @@ export function FlappyTetrisCanvas() {
         }
         ctx.restore();
       }
+
+      // Restore Foreground & Playfield layer matrix (ends screenShake transform)
+      ctx.restore();
 
       // 10. Pause UI / HUD elements rendered at the VERY END of the canvas render loop
       // (Guaranteed on top of all pipes/walls, game elements, particles, and background)

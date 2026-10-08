@@ -309,35 +309,35 @@ export function drawCyberpunkBackground(
   ctx.fillRect(0, 0, width, height);
 
   // --------------------------------------------------------------------------
-  // 2. RETRO ARCADE TETRIS MATRIX GRID (Synchronized with the Tetris Wall movement)
+  // 2. RETRO ARCADE TETRIS MATRIX GRID (Independent Screen-Relative Matrix)
   // --------------------------------------------------------------------------
   ctx.save();
   const cellSize = 20;
   const cols = Math.ceil(width / cellSize) + 1;
   const rows = Math.ceil(height / cellSize) + 1;
-  const colOffset = ((wallScrollX) % cellSize + cellSize) % cellSize;
-  const rowOffset = ((wallOffsetY) % cellSize + cellSize) % cellSize;
+  // Independent smooth subtle horizontal drift, zero vertical wall-sway bleed
+  const gridDriftX = (frames * 0.4) % cellSize;
 
-  // Vertical matrix grid lines moving 1:1 with the Tetris walls
+  // Vertical matrix grid lines
   ctx.strokeStyle = '#00f0ff';
   ctx.lineWidth = 0.65;
   ctx.globalAlpha = 0.05;
 
   ctx.beginPath();
   for (let c = 0; c <= cols; c++) {
-    const x = c * cellSize - colOffset;
+    const x = c * cellSize - gridDriftX;
     ctx.moveTo(x, 0);
     ctx.lineTo(x, height - 20);
   }
   ctx.stroke();
 
-  // Horizontal matrix grid lines synced with wall vertical position
+  // Horizontal matrix grid lines - static, completely detached from wall sway
   ctx.strokeStyle = '#c084fc';
   ctx.globalAlpha = 0.04;
 
   ctx.beginPath();
   for (let r = 0; r <= rows; r++) {
-    const y = r * cellSize + rowOffset - cellSize;
+    const y = r * cellSize;
     if (y >= 0 && y <= height - 20) {
       ctx.moveTo(0, y);
       ctx.lineTo(width, y);
@@ -347,12 +347,13 @@ export function drawCyberpunkBackground(
   ctx.restore();
 
   // --------------------------------------------------------------------------
-  // 3. DIGITAL MATRIX STREAM MOTES (Follows the Tetris Wall movement)
+  // 3. DIGITAL MATRIX STREAM MOTES (Independent Cosmic Drift)
   // --------------------------------------------------------------------------
   ctx.save();
   for (const m of MATRIX_MOTES) {
-    const curX = ((m.x - wallScrollX * (0.85 + (m.speed % 0.3))) % width + width) % width;
-    const curY = ((m.y + frames * (m.speed * 0.35) + wallOffsetY) % (height - 30) + (height - 30)) % (height - 30) + 12;
+    // Independent horizontal speed drift, independent vertical stream (zero wallOffsetY)
+    const curX = ((m.x - frames * (m.speed * 0.85)) % width + width) % width;
+    const curY = ((m.y + frames * (m.speed * 0.45)) % (height - 30) + (height - 30)) % (height - 30) + 12;
     const pulse = 0.16 + 0.12 * Math.sin(frames * 0.05 + m.phase);
 
     ctx.fillStyle = m.color;
@@ -365,25 +366,27 @@ export function drawCyberpunkBackground(
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(curX + m.size, curY + m.size * 0.5);
-      ctx.lineTo(curX + m.size + 5 + eng.speed * 1.8, curY + m.size * 0.5);
+      ctx.lineTo(curX + m.size + 4 + eng.speed * 1.2, curY + m.size * 0.5);
       ctx.stroke();
     }
   }
   ctx.restore();
 
   // --------------------------------------------------------------------------
-  // 4. BACKGROUND TETRIS PIECES ("Ang background na Tetris ay sumusunod sa galaw ng pader na Tetris")
+  // 4. FLOATING BACKGROUND TETRIS PIECES (Completely Detached from Wall Sway)
+  // Independent smooth parallax drift & floating descent
   // --------------------------------------------------------------------------
   const spanX = width + 60;
   const spanY = height + 60;
   for (const piece of BACKGROUND_PIECES) {
-    // Follows the horizontal movement of the Tetris walls (wallScrollX)
-    const wallSpeedFactor = piece.isFarLayer ? 0.88 : 1.0;
-    const driftX = ((piece.baseX - wallScrollX * wallSpeedFactor) % spanX + spanX) % spanX - 30;
+    // Independent gentle horizontal drift based on layer depth
+    const layerSpeed = piece.isFarLayer ? 0.45 : 0.85;
+    const driftX = ((piece.baseX - frames * layerSpeed) % spanX + spanX) % spanX - 30;
 
-    // Gentle floating/falling + follows the vertical movement of the Tetris wall (wallOffsetY)
+    // Gentle independent floating descent + natural sine bobbing (ZERO wallOffsetY sway bleed)
     const fallDist = frames * (piece.fallSpeed * 0.45);
-    const curY = ((piece.baseY + fallDist + wallOffsetY * wallSpeedFactor) % spanY + spanY) % spanY - 30;
+    const naturalBob = Math.sin(frames * 0.025 + piece.pulsePhase) * 6;
+    const curY = ((piece.baseY + fallDist + naturalBob) % spanY + spanY) % spanY - 30;
 
     // Gentle slow rotation
     const curAngle = piece.rotation + frames * piece.rotationSpeed;
@@ -404,7 +407,8 @@ export function drawCyberpunkBackground(
   }
 
   // --------------------------------------------------------------------------
-  // 5. BOTTOM TETRIS STACK SILHOUETTE ("Ang sa baba sumusunod sa galaw ng pader")
+  // 5. BOTTOM TETRIS STACK SILHOUETTE
+  // Ground well locked at the bottom (flat anchor, zero sway bobbing)
   // --------------------------------------------------------------------------
   ctx.save();
   const stackFloorY = height - 20; // Anchors to the floor collision line
@@ -418,13 +422,12 @@ export function drawCyberpunkBackground(
   ctx.fillStyle = stackGlow;
   ctx.fillRect(0, stackFloorY - 85, width, 85);
 
-  // Locked 1:1 horizontally with the Tetris walls (wallScrollX) and subtly synced with wall vertical motion (wallOffsetY)
+  // Stable horizontal drift with the camera run, stationary vertical base (zero sway bobbing)
   const stackScroll = ((wallScrollX) % width + width) % width;
-  const verticalWallSync = wallOffsetY * 0.35;
 
   for (const b of STACK_BRICKS) {
     const baseBx = b.col * brickSize - stackScroll;
-    const by = stackFloorY - (b.row + 1) * brickSize + verticalWallSync;
+    const by = stackFloorY - (b.row + 1) * brickSize;
     const shapeDef = SHAPES[b.shape];
 
     // Render with seamless wrap-around so bricks never pop at left/right screen edges
