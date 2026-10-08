@@ -1,24 +1,45 @@
 /**
- * Web Audio API Synthesizer for Retro 8-Bit Sound Effects.
- * Pure JavaScript, zero external audio files, low latency.
+ * Web Audio API Synthesizer for Retro 8-Bit Sound Effects & Background Music (BGM).
+ * Pure JavaScript, zero external audio files, ultra-low latency, and battery efficient.
  */
 
 class SoundEngine {
   private ctx: AudioContext | null = null;
   public enabled: boolean = true;
+  public musicEnabled: boolean = true;
+
+  // BGM Synthesizer state
+  private isBgmPlaying: boolean = false;
+  private bgmTimeoutId: number | null = null;
+  private currentStep: number = 0;
+  private nextNoteTime: number = 0;
+  private bgmMasterGain: GainNode | null = null;
+  private activeBgmOscillators: OscillatorNode[] = [];
 
   constructor() {
     try {
-      const stored = localStorage.getItem('blocky_flap_sound');
-      if (stored !== null) {
-        this.enabled = stored === 'true';
+      const storedSound = localStorage.getItem('blocky_flap_sound');
+      if (storedSound !== null) {
+        this.enabled = storedSound === 'true';
       }
     } catch {
       this.enabled = true;
     }
+
+    try {
+      const storedMusic = localStorage.getItem('blocky_flap_music');
+      if (storedMusic !== null) {
+        this.musicEnabled = storedMusic === 'true';
+      } else {
+        // Default music state matches sound state
+        this.musicEnabled = this.enabled;
+      }
+    } catch {
+      this.musicEnabled = true;
+    }
   }
 
-  private initContext() {
+  public initContext() {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
@@ -26,7 +47,7 @@ class SoundEngine {
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume();
+      this.ctx.resume().catch(() => {});
     }
   }
 
@@ -37,6 +58,237 @@ class SoundEngine {
     } catch {
       // ignore
     }
+  }
+
+  public setMusicEnabled(enable: boolean) {
+    this.musicEnabled = enable;
+    try {
+      localStorage.setItem('blocky_flap_music', enable ? 'true' : 'false');
+    } catch {
+      // ignore
+    }
+
+    if (!enable) {
+      this.pauseBgm();
+    } else {
+      if (this.isBgmPlaying) {
+        this.resumeBgm();
+      }
+    }
+  }
+
+  /**
+   * =========================================================================
+   * 8-BIT RETRO CHIPTUNE BACKGROUND MUSIC ENGINE (Pure Web Audio API)
+   * =========================================================================
+   * - Lead Melody: Vintage 12.5% / 25% pulse-style square wave with quick decay.
+   * - Bass Line: Deep retro triangle wave providing energetic arcade groove.
+   * - Arpeggio / Harmonic Counterpoint: Light square pulse chords.
+   * - Smooth tempo: 132 BPM, 16-step measures, looped infinitely.
+   */
+  private static readonly BPM = 136;
+  private static readonly SEC_PER_BEAT = 60 / SoundEngine.BPM; // ~0.441s
+  private static readonly STEP_DURATION = SoundEngine.SEC_PER_BEAT / 2; // 8th note ~0.220s
+
+  // Note frequency definitions (Hz)
+  private static readonly FREQS: Record<string, number> = {
+    C2: 65.41, D2: 73.42, E2: 82.41, F2: 87.31, G2: 98.00, A2: 110.00, B2: 123.47,
+    C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, A3: 220.00, B3: 246.94,
+    C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00, A4: 440.00, B4: 493.88,
+    C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.00, B5: 987.77,
+    REST: 0,
+  };
+
+  // 32-step cheerful arcade melody loop inspired by classic falling block chiptunes
+  private static readonly LEAD_PATTERN: string[] = [
+    // Phrase 1 (8 steps)
+    'E4', 'B3', 'C4', 'D4', 'C4', 'B3', 'A3', 'REST',
+    // Phrase 2 (8 steps)
+    'A3', 'C4', 'E4', 'D4', 'C4', 'B3', 'REST', 'C4',
+    // Phrase 3 (8 steps)
+    'D4', 'E4', 'C4', 'A3', 'A3', 'REST', 'D4', 'F4',
+    // Phrase 4 (8 steps)
+    'A4', 'G4', 'F4', 'E4', 'C4', 'E4', 'D4', 'REST',
+  ];
+
+  // 32-step rhythmic bouncy bassline (Triangle Wave)
+  private static readonly BASS_PATTERN: string[] = [
+    'E2', 'REST', 'E3', 'REST', 'E2', 'REST', 'E3', 'REST',
+    'A2', 'REST', 'A3', 'REST', 'A2', 'REST', 'A3', 'REST',
+    'D2', 'REST', 'D3', 'REST', 'D2', 'REST', 'D3', 'REST',
+    'E2', 'REST', 'E3', 'REST', 'A2', 'REST', 'E2', 'REST',
+  ];
+
+  // 32-step arpeggio accent channel (Crisp high pulse)
+  private static readonly ARP_PATTERN: string[] = [
+    'B4', 'E5', 'B4', 'E5', 'C5', 'E5', 'C5', 'E5',
+    'C5', 'A5', 'C5', 'A5', 'B4', 'G5', 'B4', 'G5',
+    'F4', 'D5', 'F4', 'D5', 'E4', 'C5', 'E4', 'C5',
+    'D4', 'B4', 'D4', 'B4', 'C4', 'A4', 'B4', 'E5',
+  ];
+
+  public startBgm() {
+    this.isBgmPlaying = true;
+    if (!this.musicEnabled) return;
+
+    this.initContext();
+    if (!this.ctx) return;
+
+    if (this.bgmTimeoutId !== null) {
+      window.clearTimeout(this.bgmTimeoutId);
+      this.bgmTimeoutId = null;
+    }
+
+    this.currentStep = 0;
+    this.nextNoteTime = this.ctx.currentTime + 0.05;
+    this.scheduleBgmLoop();
+  }
+
+  public pauseBgm() {
+    if (this.bgmTimeoutId !== null) {
+      window.clearTimeout(this.bgmTimeoutId);
+      this.bgmTimeoutId = null;
+    }
+
+    // Stop currently sounding notes
+    this.activeBgmOscillators.forEach((osc) => {
+      try {
+        osc.stop();
+      } catch {
+        // ignore
+      }
+    });
+    this.activeBgmOscillators = [];
+  }
+
+  public resumeBgm() {
+    if (!this.isBgmPlaying || !this.musicEnabled) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    if (this.bgmTimeoutId !== null) {
+      window.clearTimeout(this.bgmTimeoutId);
+      this.bgmTimeoutId = null;
+    }
+
+    this.nextNoteTime = Math.max(this.ctx.currentTime + 0.03, this.nextNoteTime);
+    this.scheduleBgmLoop();
+  }
+
+  public stopBgm() {
+    this.isBgmPlaying = false;
+    this.pauseBgm();
+    this.currentStep = 0;
+  }
+
+  private scheduleBgmLoop = () => {
+    if (!this.isBgmPlaying || !this.musicEnabled || !this.ctx) return;
+
+    const lookAheadTime = 0.15; // Schedule 150ms in advance
+    const now = this.ctx.currentTime;
+
+    while (this.nextNoteTime < now + lookAheadTime) {
+      this.playBgmStep(this.currentStep, this.nextNoteTime);
+      this.currentStep = (this.currentStep + 1) % SoundEngine.LEAD_PATTERN.length;
+      this.nextNoteTime += SoundEngine.STEP_DURATION;
+    }
+
+    // Run scheduler check every 40ms
+    this.bgmTimeoutId = window.setTimeout(this.scheduleBgmLoop, 40);
+  };
+
+  private playBgmStep(step: number, time: number) {
+    if (!this.ctx || !this.musicEnabled) return;
+
+    const leadNote = SoundEngine.LEAD_PATTERN[step];
+    const bassNote = SoundEngine.BASS_PATTERN[step];
+    const arpNote = SoundEngine.ARP_PATTERN[step];
+
+    const leadFreq = SoundEngine.FREQS[leadNote] || 0;
+    const bassFreq = SoundEngine.FREQS[bassNote] || 0;
+    const arpFreq = SoundEngine.FREQS[arpNote] || 0;
+
+    // 1. LEAD VOICE (Square wave - mellow chiptune pulse)
+    if (leadFreq > 0) {
+      try {
+        const leadOsc = this.ctx.createOscillator();
+        const leadGain = this.ctx.createGain();
+        leadOsc.type = 'square';
+        leadOsc.frequency.setValueAtTime(leadFreq, time);
+
+        // Gentle volume so sound effects punch clearly over the music
+        const dur = SoundEngine.STEP_DURATION * 0.85;
+        leadGain.gain.setValueAtTime(0.045, time);
+        leadGain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+        leadOsc.connect(leadGain);
+        leadGain.connect(this.ctx.destination);
+
+        leadOsc.start(time);
+        leadOsc.stop(time + dur);
+
+        this.trackBgmOscillator(leadOsc, time + dur);
+      } catch {
+        // ignore
+      }
+    }
+
+    // 2. BASS VOICE (Triangle wave - warm, punchy 8-bit foundation)
+    if (bassFreq > 0) {
+      try {
+        const bassOsc = this.ctx.createOscillator();
+        const bassGain = this.ctx.createGain();
+        bassOsc.type = 'triangle';
+        bassOsc.frequency.setValueAtTime(bassFreq, time);
+
+        const dur = SoundEngine.STEP_DURATION * 0.90;
+        bassGain.gain.setValueAtTime(0.09, time);
+        bassGain.gain.exponentialRampToValueAtTime(0.002, time + dur);
+
+        bassOsc.connect(bassGain);
+        bassGain.connect(this.ctx.destination);
+
+        bassOsc.start(time);
+        bassOsc.stop(time + dur);
+
+        this.trackBgmOscillator(bassOsc, time + dur);
+      } catch {
+        // ignore
+      }
+    }
+
+    // 3. ARPEGGIO / ACCENT (Subtle high shimmer every alternating step)
+    if (arpFreq > 0 && step % 2 === 1) {
+      try {
+        const arpOsc = this.ctx.createOscillator();
+        const arpGain = this.ctx.createGain();
+        arpOsc.type = 'square';
+        arpOsc.frequency.setValueAtTime(arpFreq, time);
+
+        const dur = SoundEngine.STEP_DURATION * 0.40;
+        arpGain.gain.setValueAtTime(0.018, time);
+        arpGain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+        arpOsc.connect(arpGain);
+        arpGain.connect(this.ctx.destination);
+
+        arpOsc.start(time);
+        arpOsc.stop(time + dur);
+
+        this.trackBgmOscillator(arpOsc, time + dur);
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  private trackBgmOscillator(osc: OscillatorNode, stopTime: number) {
+    this.activeBgmOscillators.push(osc);
+    if (!this.ctx) return;
+    const cleanMs = Math.max(0, (stopTime - this.ctx.currentTime) * 1000) + 50;
+    setTimeout(() => {
+      this.activeBgmOscillators = this.activeBgmOscillators.filter((o) => o !== osc);
+    }, cleanMs);
   }
 
   /**

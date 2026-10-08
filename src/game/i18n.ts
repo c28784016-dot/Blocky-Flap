@@ -33,6 +33,9 @@ export interface Translations {
   playAgainBtn: string;
   soundOn: string;
   soundOff: string;
+  musicOn: string;
+  musicOff: string;
+  musicTitle: string;
   langName: string;
   pauseTitle: string;
   pauseDesc: string;
@@ -179,6 +182,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     playAgainBtn: '↺ PLAY AGAIN',
     soundOn: 'Sound: ON',
     soundOff: 'Sound: OFF',
+    musicOn: 'Music: ON',
+    musicOff: 'Music: OFF',
+    musicTitle: '8-BIT BGM MUSIC',
     langName: 'English',
     pauseTitle: 'PAUSED',
     pauseDesc: 'Tap Resume or press P to continue',
@@ -315,6 +321,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     playAgainBtn: '↺ SUBUKAN MULI',
     soundOn: 'Tunog: BUKAS',
     soundOff: 'Tunog: SARADO',
+    musicOn: 'Musika: BUKAS',
+    musicOff: 'Musika: SARADO',
+    musicTitle: '8-BIT BGM MUSIKA',
     langName: 'Tagalog',
     pauseTitle: 'NAKA-PAUSE',
     pauseDesc: 'Pindutin ang Ipagpatuloy o P para magpatuloy',
@@ -451,6 +460,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     playAgainBtn: '↺ JUGAR DE NUEVO',
     soundOn: 'Sonido: SÍ',
     soundOff: 'Sonido: NO',
+    musicOn: 'Música: SÍ',
+    musicOff: 'Música: NO',
+    musicTitle: 'MÚSICA 8-BIT BGM',
     langName: 'Español',
     pauseTitle: 'EN PAUSA',
     pauseDesc: 'Toca Reanudar o pulsa P para continuar',
@@ -587,6 +599,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     playAgainBtn: '↺ もう一度プレイ',
     soundOn: '効果音: ON',
     soundOff: '効果音: OFF',
+    musicOn: 'BGM: ON',
+    musicOff: 'BGM: OFF',
+    musicTitle: '8-BIT BGM 音楽',
     langName: '日本語',
     pauseTitle: '一時停止中',
     pauseDesc: '再開をタップするかPキーを押して続行',

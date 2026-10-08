@@ -137,12 +137,16 @@ export function LegalModal({ isOpen, onClose, lang, t, currentTheme }: LegalModa
 
               <div>
                 <h4 className="font-black text-slate-100 text-xs uppercase mb-1">
-                  2. {isTl ? 'Walang Ads at Third-Party Trackers' : 'No Commercial Trackers or Ads'}
+                  2. {isTl ? 'Patakaran sa Rewarded Video Ads (VAST 3.0)' : isEs ? 'Publicidad en Video Recompensada' : isJa ? 'リワード動画広告ポリシー' : 'Rewarded Video Ads & Disclosures'}
                 </h4>
                 <p className="text-[11px] text-slate-300">
                   {isTl
-                    ? 'Ang laro ay walang third-party advertising cookies, walang tracking pixels, at hindi nagbebenta ng datos sa kahit kaninong kumpanya.'
-                    : 'The application contains zero third-party advertising trackers, no surveillance cookies, and will never sell or share user data.'}
+                    ? 'Nagtatampok ang laro ng opsyonal na Rewarded Video Ads (sa pamamagitan ng HilltopAds VAST 3.0) para sa libreng Revive, Shield, o Daily perks. Ipinapakita lamang ang video kapag kusang pinili ng manlalaro (opt-in). Walang personal identification, walang password o email tracking, at tanging anonymous ad completion beacons lamang ang ginagamit upang i-verify ang in-game bonus.'
+                    : isEs
+                    ? 'El juego incluye anuncios de video recompensados opcionales (vía HilltopAds VAST 3.0) para revivir o escudo gratis. Solo se muestran cuando el jugador decide verlos voluntariamente. No se recopilan datos personales.'
+                    : isJa
+                    ? '本ゲームには、任意の無料リワード動画広告（HilltopAds VAST 3.0経由）が含まれます。プレイヤーが自主的に選択した場合のみ表示され、個人情報の追跡は行われません。'
+                    : 'The game features strictly optional Rewarded Video Ads (via HilltopAds VAST 3.0 protocol) for free Revives and Shield power-ups. Ads only run when players explicitly tap to watch. No personal identity or private browsing history is collected.'}
                 </p>
               </div>
 
@@ -231,7 +235,18 @@ export function LegalModal({ isOpen, onClose, lang, t, currentTheme }: LegalModa
 
               <div>
                 <h4 className="font-black text-slate-100 text-xs uppercase mb-1">
-                  4. {isTl ? 'Limitasyon ng Pananagutan' : 'Disclaimer of Warranty'}
+                  4. {isTl ? 'Virtual Perks at Rewarded Ads' : 'Virtual Perks & In-Game Items'}
+                </h4>
+                <p className="text-[11px] text-slate-300">
+                  {isTl
+                    ? 'Ang mga in-game reward, badges, shields, at revives mula sa gameplay o boluntaryong panonood ng VAST Rewarded Ads ay virtual items para sa laro lamang. Wala itong katumbas na totoong pera, hindi naililipat (non-transferable), at hindi maikakalakal.'
+                    : 'All badges, power-ups, shields, and revives unlocked through gameplay or voluntary rewarded video ads are strictly virtual in-game items. They hold zero monetary value and cannot be exchanged for real currency.'}
+                </p>
+              </div>
+
+              <div>
+                <h4 className="font-black text-slate-100 text-xs uppercase mb-1">
+                  5. {isTl ? 'Limitasyon ng Pananagutan' : 'Disclaimer of Warranty'}
                 </h4>
                 <p className="text-[11px] text-slate-300">
                   {isTl
@@ -241,7 +256,7 @@ export function LegalModal({ isOpen, onClose, lang, t, currentTheme }: LegalModa
               </div>
 
               <div className="pt-2 border-t border-slate-800 text-[10px] text-slate-400">
-                <span>{isTl ? 'Huling Na-update: Setyembre 2026' : 'Last Updated: September 2026'}</span>
+                <span>{isTl ? 'Huling Na-update: Oktubre 2026' : 'Last Updated: October 2026'}</span>
               </div>
             </div>
           )}

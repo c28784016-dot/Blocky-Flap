@@ -15,6 +15,7 @@ import {
   BookOpen,
   Shield,
   FileText,
+  Music,
 } from 'lucide-react';
 import { sound } from './audio';
 import {
@@ -406,6 +407,7 @@ export function FlappyTetrisCanvas() {
   >('deathWall');
   const [isNewHigh, setIsNewHigh] = useState<boolean>(false);
   const [isSoundOn, setIsSoundOn] = useState<boolean>(sound.enabled);
+  const [isMusicOn, setIsMusicOn] = useState<boolean>(sound.musicEnabled);
   const [selectedShape, setSelectedShape] = useState<TetrominoType | 'MORPH'>('MORPH');
   const selectedShapeRef = useRef<TetrominoType | 'MORPH'>('MORPH');
   selectedShapeRef.current = selectedShape;
@@ -611,6 +613,29 @@ export function FlappyTetrisCanvas() {
     }
   }, [gameState]);
 
+  // Synchronize 8-bit chiptune background music loop with gameState and Ad status
+  useEffect(() => {
+    if (isVideoAdOpen) {
+      sound.pauseBgm();
+      return;
+    }
+
+    if (gameState === 'PLAYING') {
+      sound.startBgm();
+    } else if (gameState === 'PAUSED') {
+      sound.pauseBgm();
+    } else if (gameState === 'GAMEOVER') {
+      sound.stopBgm();
+    }
+  }, [gameState, isVideoAdOpen]);
+
+  // Clean up BGM on component unmount
+  useEffect(() => {
+    return () => {
+      sound.stopBgm();
+    };
+  }, []);
+
   // Cleanup guide timer on unmount
   useEffect(() => {
     return () => {
@@ -811,6 +836,13 @@ export function FlappyTetrisCanvas() {
     const next = !isSoundOn;
     sound.setEnabled(next);
     setIsSoundOn(next);
+  };
+
+  // Keep 8-bit BGM music state in sync
+  const toggleMusic = () => {
+    const next = !isMusicOn;
+    sound.setMusicEnabled(next);
+    setIsMusicOn(next);
   };
 
   // Helper to spawn a new obstacle with dynamic difficulty scaling
@@ -2583,7 +2615,22 @@ export function FlappyTetrisCanvas() {
             )}
           </button>
 
-          {/* Sound Toggle */}
+          {/* 8-Bit BGM Music Toggle */}
+          <button
+            id="music-toggle-btn"
+            type="button"
+            onClick={toggleMusic}
+            title={isMusicOn ? t.musicOn : t.musicOff}
+            className={`w-7 h-7 rounded-full bg-slate-900/80 border flex items-center justify-center transition text-xs shrink-0 ${
+              isMusicOn
+                ? 'border-sky-500/60 text-sky-300 shadow-[0_0_8px_rgba(56,189,248,0.3)]'
+                : 'border-slate-700 text-slate-500'
+            }`}
+          >
+            <Music className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Sound FX Toggle */}
           <button
             id="sound-toggle-btn"
             type="button"
@@ -2804,14 +2851,29 @@ export function FlappyTetrisCanvas() {
           <div className="w-full max-w-sm my-auto flex flex-col items-center py-2">
             {/* Top Quick Bar */}
             <div className="w-full max-w-xs flex items-center justify-between mb-2">
-            <button
-              type="button"
-              onClick={toggleSound}
-              className="p-1.5 rounded-full bg-slate-900/80 border border-slate-800 text-slate-300 hover:text-white transition text-xs"
-              title={isSoundOn ? t.soundOn : t.soundOff}
-            >
-              {isSoundOn ? '🔊' : '🔇'}
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={toggleMusic}
+                className={`p-1.5 rounded-full bg-slate-900/80 border transition text-xs flex items-center gap-1 ${
+                  isMusicOn
+                    ? 'border-sky-500/60 text-sky-300 shadow-[0_0_8px_rgba(56,189,248,0.3)]'
+                    : 'border-slate-800 text-slate-500'
+                }`}
+                title={isMusicOn ? t.musicOn : t.musicOff}
+              >
+                <Music className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleSound}
+                className="p-1.5 rounded-full bg-slate-900/80 border border-slate-800 text-slate-300 hover:text-white transition text-xs"
+                title={isSoundOn ? t.soundOn : t.soundOff}
+              >
+                {isSoundOn ? '🔊' : '🔇'}
+              </button>
+            </div>
 
             {/* ⚙️ Settings Button in Top-Right */}
             <button
@@ -3629,21 +3691,47 @@ export function FlappyTetrisCanvas() {
               </div>
             </div>
 
-            {/* Sound Setting Row */}
-            <div className="pt-2.5 border-t border-slate-800 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-400">8-BIT AUDIO</span>
-              <button
-                type="button"
-                onClick={toggleSound}
-                className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 transition ${
-                  isSoundOn
-                    ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
-                    : 'bg-slate-800 border-slate-700 text-slate-400'
-                }`}
-              >
-                {isSoundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                <span>{isSoundOn ? t.soundOn : t.soundOff}</span>
-              </button>
+            {/* Audio Settings Rows (BGM Music & Sound FX) */}
+            <div className="pt-2.5 border-t border-slate-800 space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
+                  <Music className="w-3.5 h-3.5 text-sky-400" />
+                  <span>{t.musicTitle}</span>
+                </div>
+                <button
+                  id="settings-music-toggle-btn"
+                  type="button"
+                  onClick={toggleMusic}
+                  className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 transition ${
+                    isMusicOn
+                      ? 'bg-sky-500/20 border-sky-500/50 text-sky-300 shadow-[0_0_10px_rgba(56,189,248,0.25)]'
+                      : 'bg-slate-800 border-slate-700 text-slate-400'
+                  }`}
+                >
+                  <Music className="w-3.5 h-3.5" />
+                  <span>{isMusicOn ? t.musicOn : t.musicOff}</span>
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
+                  <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>8-BIT SFX</span>
+                </div>
+                <button
+                  id="settings-sound-toggle-btn"
+                  type="button"
+                  onClick={toggleSound}
+                  className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 transition ${
+                    isSoundOn
+                      ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.25)]'
+                      : 'bg-slate-800 border-slate-700 text-slate-400'
+                  }`}
+                >
+                  {isSoundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                  <span>{isSoundOn ? t.soundOn : t.soundOff}</span>
+                </button>
+              </div>
             </div>
 
             {/* Game Guide Section */}
