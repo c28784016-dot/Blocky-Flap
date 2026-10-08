@@ -2967,6 +2967,12 @@ export function FlappyTetrisCanvas() {
                 <span className="text-[11px]">{t.pointsDesc}</span>
               </div>
               <div className="flex items-start gap-2">
+                <span className="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.5 rounded font-mono font-bold text-[10px] shrink-0">
+                  {t.comboGuideLabel}
+                </span>
+                <span className="text-[11px]">{t.comboGuideDesc}</span>
+              </div>
+              <div className="flex items-start gap-2">
                 <span className="bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 px-1.5 py-0.5 rounded font-mono font-bold text-[10px] shrink-0">
                   🛡️ {t.shieldPowerupName}
                 </span>
