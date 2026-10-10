@@ -29,6 +29,27 @@
           "value": "*"
         }
       ]
+    },
+    {
+      "source": "/blocky-flap.apk",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/vnd.android.package-archive"
+        },
+        {
+          "key": "Content-Disposition",
+          "value": "attachment; filename=\"blocky-flap.apk\""
+        },
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, must-revalidate"
+        }
+      ]
     }
   ],
   "rewrites": [
@@ -39,6 +60,10 @@
     {
       "source": "/assetlinks.json",
       "destination": "/assetlinks.json"
+    },
+    {
+      "source": "/blocky-flap.apk",
+      "destination": "/blocky-flap.apk"
     }
   ]
 }

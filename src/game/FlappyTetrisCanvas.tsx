@@ -3235,6 +3235,16 @@ export function FlappyTetrisCanvas() {
                 <span>{t.legalLink}</span>
               </button>
               <span>•</span>
+              <a
+                id="start-screen-apk-download-btn"
+                href="/blocky-flap.apk"
+                download="blocky-flap.apk"
+                className="hover:text-cyan-300 transition flex items-center gap-1 underline underline-offset-2 decoration-slate-700 hover:decoration-cyan-400 font-mono"
+                title="Direct Android APK Download"
+              >
+                <span>APK</span>
+              </a>
+              <span>•</span>
               <button
                 id="start-screen-settings-link"
                 type="button"

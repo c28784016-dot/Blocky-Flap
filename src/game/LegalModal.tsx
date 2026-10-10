@@ -269,6 +269,15 @@ export function LegalModal({ isOpen, onClose, lang, t, currentTheme }: LegalModa
               <Check className="w-3.5 h-3.5 text-emerald-400" />
               <span>{isTl ? 'Opisyal na Patakaran' : 'Official Policy'}</span>
             </span>
+            <span>•</span>
+            <a
+              href="/blocky-flap.apk"
+              download="blocky-flap.apk"
+              className="hover:text-cyan-300 transition underline underline-offset-2 flex items-center gap-1"
+              title="Download Android APK"
+            >
+              <span>{isTl ? 'APK I-download' : 'Download APK'}</span>
+            </a>
           </div>
           <button
             id="legal-agree-close-btn"

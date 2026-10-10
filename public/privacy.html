@@ -192,6 +192,40 @@
       transform: translateY(-1px);
     }
 
+    .apk-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, rgba(236, 72, 153, 0.2), rgba(0, 240, 255, 0.2));
+      border: 1px solid var(--pink-neon);
+      color: #ffffff;
+      padding: 10px 22px;
+      border-radius: 9999px;
+      font-size: 13px;
+      font-weight: 800;
+      text-decoration: none;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      transition: all 0.2s;
+      box-shadow: 0 0 15px rgba(236, 72, 153, 0.35);
+    }
+
+    .apk-btn:hover {
+      background: linear-gradient(135deg, var(--pink-neon), var(--cyan-neon));
+      color: #030712;
+      box-shadow: 0 0 25px rgba(236, 72, 153, 0.7);
+      transform: translateY(-1px);
+    }
+
+    .button-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 16px;
+    }
+
     .footer {
       text-align: center;
       margin-top: 32px;
@@ -279,17 +313,34 @@
       </ul>
     </section>
 
-    <!-- Section 6: Contact Information -->
+    <!-- Section 6: Direct APK Download & Distribution -->
+    <section class="card" id="apk-download">
+      <h2>📱 6. Direct Android APK Download</h2>
+      <p>
+        Official direct package distribution for Android devices, custom storefronts, and automated app store ingestion (Aptoide, Palm Store, APKPure):
+      </p>
+      <div class="highlight-box">
+        <strong>Direct APK Package:</strong> <code>/blocky-flap.apk</code> (MIME: <code>application/vnd.android.package-archive</code>)
+      </div>
+      <div class="button-group">
+        <a href="/blocky-flap.apk" download="blocky-flap.apk" class="apk-btn">
+          📥 Download blocky-flap.apk
+        </a>
+      </div>
+    </section>
+
+    <!-- Section 7: Contact Information -->
     <section class="card">
-      <h2>📬 6. Contact Us</h2>
+      <h2>📬 7. Contact Us</h2>
       <p>
         If you have any questions, bug reports, or privacy inquiries regarding Blocky Flap, please feel free to reach out to our developer support team:
       </p>
       <div class="highlight-box">
         <strong>Developer Contact:</strong> <a class="contact-link" href="mailto:h73480794@gmail.com">h73480794@gmail.com</a>
       </div>
-      <div style="text-align: center; margin-top: 16px;">
+      <div class="button-group">
         <a href="/" class="back-btn">◀ Return to Game</a>
+        <a href="/blocky-flap.apk" download="blocky-flap.apk" class="apk-btn">📥 Download APK</a>
       </div>
     </section>
 

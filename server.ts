@@ -721,6 +721,22 @@ async function startServer() {
     res.json({ success: true, leaderboard: [] });
   });
 
+  // Direct APK serving endpoint with appropriate headers
+  app.get('/blocky-flap.apk', (req, res, next) => {
+    const apkPublicPath = path.join(process.cwd(), 'public', 'blocky-flap.apk');
+    const apkDistPath = path.join(process.cwd(), 'dist', 'blocky-flap.apk');
+    const targetPath = fs.existsSync(apkPublicPath) ? apkPublicPath : fs.existsSync(apkDistPath) ? apkDistPath : null;
+
+    if (targetPath) {
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      res.setHeader('Content-Disposition', 'attachment; filename="blocky-flap.apk"');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.sendFile(targetPath);
+    } else {
+      next();
+    }
+  });
+
   // Vite middleware for development
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
