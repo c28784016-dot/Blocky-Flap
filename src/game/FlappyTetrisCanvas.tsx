@@ -2502,12 +2502,13 @@ export function FlappyTetrisCanvas() {
       {/* Top HUD Bar */}
       <div
         id="game-hud-bar"
-        className="absolute top-0 left-0 w-full pl-3.5 sm:pl-4 pr-14 pt-[max(0.75rem,env(safe-area-inset-top))] flex justify-between items-center z-10 pointer-events-none"
+        className="absolute top-0 left-0 w-full px-2.5 sm:px-3 pt-[max(0.6rem,env(safe-area-inset-top))] flex justify-between items-center z-10 pointer-events-none"
       >
-        <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto min-w-0 flex-shrink">
+        {/* Left Side: Score & Shape */}
+        <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto min-w-0 flex-shrink">
           {/* Score Badge */}
           <div
-            className="bg-slate-900/85 backdrop-blur border rounded-full px-2.5 py-1 font-extrabold text-xs sm:text-sm flex items-center gap-1 shadow-sm transition-all shrink-0"
+            className="bg-slate-900/85 backdrop-blur border rounded-full px-2 sm:px-2.5 py-0.5 sm:py-1 font-extrabold text-xs sm:text-sm flex items-center gap-1 shadow-sm transition-all shrink-0"
             style={{
               borderColor: `${currentTheme.primaryGlow}66`,
               color: currentTheme.primaryGlow,
@@ -2518,7 +2519,7 @@ export function FlappyTetrisCanvas() {
             {currentCombo >= 2 && gameState === 'PLAYING' && (
               <span
                 id="hud-combo-badge"
-                className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-black tracking-wider animate-pulse flex items-center gap-0.5 border shrink-0"
+                className="ml-0.5 px-1.5 py-0.2 rounded-full text-[9px] font-black tracking-wider animate-pulse flex items-center gap-0.5 border shrink-0"
                 style={{
                   backgroundColor:
                     currentCombo >= 4
@@ -2547,57 +2548,32 @@ export function FlappyTetrisCanvas() {
           </div>
 
           {/* Current Block Shape & Angle Indicator */}
-          <div className="bg-slate-900/80 backdrop-blur border border-slate-700/60 rounded-full px-2 py-1 text-slate-200 font-semibold text-[11px] flex items-center gap-1 shrink-0">
+          <div className="bg-slate-900/80 backdrop-blur border border-slate-700/60 rounded-full px-1.5 sm:px-2 py-0.5 text-slate-200 font-semibold text-[10px] sm:text-[11px] flex items-center gap-1 shrink-0">
             <span
-              className="inline-block w-2.5 h-2.5 rounded-sm"
+              className="inline-block w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-sm"
               style={{ backgroundColor: TETROMINOES[activeShape].color }}
             />
-            <span className="hidden xs:inline">{TETROMINOES[activeShape].name}</span>
-            <span className="text-slate-400 text-[10px]">({activeRot * 90}°)</span>
+            <span className="text-slate-400 text-[9px] sm:text-[10px]">({activeRot * 90}°)</span>
           </div>
 
-          {/* Dynamic Speed Indicator Badge */}
-          {gameState === 'PLAYING' && (
+          {/* Dynamic Speed Indicator Badge (Only shown on wider screens or elevated speeds) */}
+          {gameState === 'PLAYING' && currentSpeed > 2.4 && (
             <div
               id="hud-speed-badge"
-              className="bg-slate-900/80 backdrop-blur border border-sky-500/50 rounded-full px-2 py-0.5 text-sky-300 font-mono font-bold text-[10px] flex items-center gap-1 shadow-[0_0_8px_rgba(56,189,248,0.3)] shrink-0"
+              className="bg-slate-900/80 backdrop-blur border border-sky-500/50 rounded-full px-1.5 py-0.5 text-sky-300 font-mono font-bold text-[9px] sm:text-[10px] hidden sm:flex items-center gap-0.5 shadow-[0_0_8px_rgba(56,189,248,0.3)] shrink-0"
               title={`${t.speedLevel}: ${currentSpeed.toFixed(1)}x`}
             >
               <span className="text-sky-400">⚡</span>
               <span>{currentSpeed.toFixed(1)}x</span>
             </div>
           )}
-
-          {/* Unlocked Aesthetic Daily Badges */}
-          <div className="flex items-center gap-1 shrink-0">
-            {MISSION_DEFINITIONS.map((m) => {
-              const isClaimed = missionsState.missions[m.id]?.claimed;
-              if (!isClaimed) return null;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setIsMissionsOpen(true)}
-                  title={`${t[m.badge.nameKey]} (${t.missionClaimedBadge})`}
-                  className="w-6 h-6 rounded-full flex items-center justify-center text-xs transition hover:scale-110 active:scale-95 shadow-sm"
-                  style={{
-                    backgroundColor: m.badge.bgGlow,
-                    border: `1px solid ${m.badge.glowColor}`,
-                    boxShadow: `0 0 10px ${m.badge.glowColor}99`,
-                  }}
-                >
-                  <span>{m.badge.icon}</span>
-                </button>
-              );
-            })}
-          </div>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-1.5 pointer-events-auto shrink-0">
-          {/* Best Score */}
-          <div className="bg-slate-900/80 backdrop-blur border border-yellow-400/40 rounded-full px-2 py-1 text-yellow-400 font-bold text-xs flex items-center gap-1 shadow-[0_0_10px_rgba(255,215,0,0.25)] shrink-0">
+        {/* Right Side: High Score, Actions, Settings & Pause Button (Inline in single row) */}
+        <div className="flex items-center gap-1 pointer-events-auto shrink-0">
+          {/* Best Score Trophy */}
+          <div className="bg-slate-900/85 backdrop-blur border border-yellow-400/40 rounded-full px-1.5 sm:px-2 py-0.5 sm:py-1 text-yellow-400 font-bold text-[11px] sm:text-xs flex items-center gap-1 shadow-[0_0_8px_rgba(255,215,0,0.25)] shrink-0">
             <span>🏆</span>
-            <span className="hidden xs:inline">{t.hudBest}:</span>
             <span>{highScore}</span>
           </div>
 
@@ -2607,7 +2583,7 @@ export function FlappyTetrisCanvas() {
             type="button"
             onClick={() => setIsMissionsOpen(true)}
             title={t.missionsTitle}
-            className="relative w-7 h-7 rounded-full bg-slate-900/80 border border-slate-700 hover:border-amber-400 flex items-center justify-center text-slate-300 hover:text-white transition text-xs shadow-sm hover:scale-105 shrink-0"
+            className="relative w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-slate-900/80 border border-slate-700 hover:border-amber-400 flex items-center justify-center text-slate-300 hover:text-white transition text-xs shadow-sm hover:scale-105 shrink-0"
           >
             <span>🎯</span>
             {MISSION_DEFINITIONS.filter(
@@ -2629,13 +2605,13 @@ export function FlappyTetrisCanvas() {
             type="button"
             onClick={toggleMusic}
             title={isMusicOn ? t.musicOn : t.musicOff}
-            className={`w-7 h-7 rounded-full bg-slate-900/80 border flex items-center justify-center transition text-xs shrink-0 ${
+            className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-slate-900/80 border flex items-center justify-center transition text-xs shrink-0 ${
               isMusicOn
                 ? 'border-sky-500/60 text-sky-300 shadow-[0_0_8px_rgba(56,189,248,0.3)]'
                 : 'border-slate-700 text-slate-500'
             }`}
           >
-            <Music className="w-3.5 h-3.5" />
+            <Music className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </button>
 
           {/* Sound FX Toggle */}
@@ -2644,7 +2620,7 @@ export function FlappyTetrisCanvas() {
             type="button"
             onClick={toggleSound}
             title={isSoundOn ? t.soundOn : t.soundOff}
-            className="w-7 h-7 rounded-full bg-slate-900/80 border border-slate-700 flex items-center justify-center text-slate-200 hover:text-white transition text-xs shrink-0"
+            className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-slate-900/80 border border-slate-700 flex items-center justify-center text-slate-200 hover:text-white transition text-[11px] sm:text-xs shrink-0"
           >
             {isSoundOn ? '🔊' : '🔇'}
           </button>
@@ -2655,42 +2631,36 @@ export function FlappyTetrisCanvas() {
             type="button"
             onClick={() => setIsSettingsOpen(true)}
             title={t.settingsTitle}
-            className="w-7 h-7 rounded-full bg-slate-900/80 border border-slate-700 hover:border-slate-500 flex items-center justify-center text-slate-300 hover:text-white transition text-xs shadow-sm hover:scale-105 shrink-0"
+            className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-slate-900/80 border border-slate-700 hover:border-slate-500 flex items-center justify-center text-slate-300 hover:text-white transition text-xs shadow-sm hover:scale-105 shrink-0"
             style={{
               borderColor: `${currentTheme.primaryGlow}55`,
               color: currentTheme.primaryGlow,
             }}
           >
-            <Settings className="w-3.5 h-3.5" />
+            <Settings className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
           </button>
+
+          {/* Dedicated Pause / Resume Button (Integrated cleanly inline, no overlap) */}
+          {(gameState === 'PLAYING' || gameState === 'PAUSED') && (
+            <button
+              id="pause-toggle-btn"
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleTogglePause();
+              }}
+              title={t.pauseTooltip}
+              className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full border flex items-center justify-center transition text-xs sm:text-xs font-black shadow-md shrink-0 select-none ${
+                gameState === 'PAUSED'
+                  ? 'bg-yellow-500/30 border-yellow-400 text-yellow-300 shadow-[0_0_12px_rgba(250,204,21,0.6)] scale-105 ring-1 ring-yellow-400/50'
+                  : 'bg-amber-500/15 border-amber-500/40 hover:border-amber-400 text-amber-300 hover:text-white active:scale-95'
+              }`}
+            >
+              {gameState === 'PAUSED' ? '▶' : '⏸'}
+            </button>
+          )}
         </div>
       </div>
-
-      {/* Dedicated Permanent Pause Button (position: absolute; z-index: 9999) */}
-      {(gameState === 'PLAYING' || gameState === 'PAUSED') && (
-        <button
-          id="pause-toggle-btn"
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            handleTogglePause();
-          }}
-          title={t.pauseTooltip}
-          style={{
-            position: 'absolute',
-            top: 'max(12px, env(safe-area-inset-top))',
-            right: '12px',
-            zIndex: 9999,
-          }}
-          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full border flex items-center justify-center transition text-xs sm:text-sm font-black shadow-lg pointer-events-auto shrink-0 select-none ${
-            gameState === 'PAUSED'
-              ? 'bg-yellow-500/25 border-yellow-400 text-yellow-300 shadow-[0_0_15px_rgba(250,204,21,0.6)] scale-105 ring-2 ring-yellow-400/50'
-              : 'bg-slate-900/90 border-slate-700 hover:border-slate-500 text-slate-100 hover:text-white shadow-[0_0_10px_rgba(0,0,0,0.5)] active:scale-95'
-          }`}
-        >
-          {gameState === 'PAUSED' ? '▶' : '⏸'}
-        </button>
-      )}
 
       {/* Active Invincibility Shield HUD Indicator */}
       {gameState === 'PLAYING' && isShieldActive && (
