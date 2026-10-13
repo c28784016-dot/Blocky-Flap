@@ -90,25 +90,25 @@ export interface Obstacle {
   passed: boolean;
 }
 
-const DEFAULT_OBSTACLE_SPACING = 370;
-const WALL_BRICK_SIZE = 22;
+const DEFAULT_OBSTACLE_SPACING = 390;
+const WALL_BRICK_SIZE = 18; // Sleeker 3D wall bricks (3 columns = 54px width)
 
 function getObstacleSpacing(score: number): number {
-  if (score < 4) return 385;
-  if (score < 10) return 360;
-  if (score < 20) return 340;
-  if (score < 35) return 325;
-  if (score < 60) return 315;
-  return 310;
+  if (score < 4) return 405; // Generous breathing room on game start
+  if (score < 10) return 380;
+  if (score < 20) return 360;
+  if (score < 35) return 345;
+  if (score < 60) return 330;
+  return 320;
 }
 
 function getGapHalfHeight(score: number): number {
-  if (score < 4) return 70;    // Gap height 140px (welcoming intro)
-  if (score < 10) return 65;   // Gap height 130px
-  if (score < 20) return 60;   // Gap height 120px
-  if (score < 35) return 56;   // Gap height 112px
-  if (score < 55) return 53;   // Gap height 106px
-  return 50;                   // Gap height 100px (tight & thrilling, yet 100% passable for all blocks)
+  if (score < 4) return 64;    // Gap height 128px (plenty of clearance for 18px cells)
+  if (score < 10) return 60;   // Gap height 120px
+  if (score < 20) return 56;   // Gap height 112px
+  if (score < 35) return 52;   // Gap height 104px
+  if (score < 55) return 48;   // Gap height 96px
+  return 46;                   // Gap height 92px (tight & thrilling, yet 100% passable for all 18px blocks)
 }
 
 function getSpeedForScore(score: number): number {
@@ -905,7 +905,7 @@ export function FlappyTetrisCanvas() {
 
     eng.obstacles.push({
       x: xPos,
-      width: 66,
+      width: 54, // 3 columns * 18px WALL_BRICK_SIZE
       gapY,
       baseGapY: gapY,
       gapHalfHeight,
@@ -1502,12 +1502,12 @@ export function FlappyTetrisCanvas() {
           obs.shape = eng.player.shape;
 
           // Forgiving inner-core horizontal & vertical pass-through check so every wall is 100% passable
-          const inWallX = eng.player.x + 8 >= obs.x + 6 && eng.player.x - 8 <= obs.x + obs.width - 6;
+          const inWallX = eng.player.x + 7 >= obs.x + 4 && eng.player.x - 7 <= obs.x + obs.width - 4;
           if (inWallX && eng.gameState === 'PLAYING') {
             if (eng.morphGrace <= 0 && !obs.passed) {
               const isRotationMatch = isRotationMatching(eng.player.shape, eng.player.rotation, obs.targetRotation);
               const isMatched = isRotationMatch;
-              const gapHalf = obs.gapHalfHeight || 58;
+              const gapHalf = obs.gapHalfHeight || 52;
               const yDist = Math.abs(eng.player.y - obs.gapY);
               // Extra forgiving vertical clearance (+4px) when rotation is matched so you never clip the edge of a green wall
               const isHittingBricks = yDist > (gapHalf + 4);

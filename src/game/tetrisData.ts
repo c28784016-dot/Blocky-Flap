@@ -14,7 +14,7 @@ export interface TetrominoDef {
   rotations: [Point[], Point[], Point[], Point[]];
 }
 
-export const CELL_SIZE = 22; // Size of each tetris block square in pixels
+export const CELL_SIZE = 18; // Sleeker zoom-out (18px) for wider reaction view and better mobile screen clearance
 
 export const TETROMINOES: Record<TetrominoType, TetrominoDef> = {
   I: {
