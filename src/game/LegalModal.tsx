@@ -271,7 +271,7 @@ export function LegalModal({ isOpen, onClose, lang, t, currentTheme }: LegalModa
             </span>
             <span>•</span>
             <a
-              href="/blocky-flap.apk"
+              href="./blocky-flap.apk"
               download="blocky-flap.apk"
               className="hover:text-cyan-300 transition underline underline-offset-2 flex items-center gap-1"
               title="Download Android APK"

@@ -16,6 +16,7 @@ import {
   Shield,
   FileText,
   Music,
+  Layers,
 } from 'lucide-react';
 import { sound } from './audio';
 import {
@@ -53,7 +54,12 @@ import { DailyMissionsModal } from './DailyMissionsModal';
 import { DailyMissionsCard } from './DailyMissionsCard';
 import { LegalModal } from './LegalModal';
 import { RewardedAdVideoModal } from './RewardedAdVideoModal';
-import { drawCyberpunkBackground } from './cyberpunkBackground';
+import {
+  drawCyberpunkBackground,
+  BackgroundThemeId,
+  BACKGROUND_THEME_OPTIONS,
+  invalidateBackgroundCache,
+} from './cyberpunkBackground';
 
 interface Particle {
   x: number;
@@ -367,6 +373,7 @@ export function FlappyTetrisCanvas() {
   const selectTheme = (newThemeId: NeonThemeId) => {
     setThemeId(newThemeId);
     themeRef.current = NEON_THEMES[newThemeId];
+    invalidateBackgroundCache();
     try {
       localStorage.setItem('blocky_flap_theme', newThemeId);
       localStorage.setItem('blocky_flap_theme_explicit', newThemeId);
@@ -379,6 +386,52 @@ export function FlappyTetrisCanvas() {
     const ids: NeonThemeId[] = ['toxic', 'midnight', 'cyberpunk'];
     const next = ids[(ids.indexOf(themeId) + 1) % ids.length];
     selectTheme(next);
+  };
+
+  // Background Theme state (Cyber Matrix, Tech Blueprint, Sunset 80s, Deep Cosmos, Cyber City, Cyber Tunnel 3D, Neon Highway 3D)
+  const VALID_BG_THEMES: BackgroundThemeId[] = [
+    'cyber_matrix',
+    'tech_blueprint',
+    'sunset_80s',
+    'deep_cosmos',
+    'cyber_city',
+    'cyber_tunnel_3d',
+    'neon_highway_3d',
+    'classic',
+  ];
+
+  const [bgTheme, setBgTheme] = useState<BackgroundThemeId>(() => {
+    try {
+      const saved = localStorage.getItem('blocky_flap_bg_theme') as BackgroundThemeId | null;
+      if (saved === 'tech_blueprint') return 'tech_blueprint';
+      if (saved === 'sunset_80s') return 'sunset_80s';
+      if (saved === 'cyber_city') return 'cyber_city';
+      if (saved === 'cyber_tunnel_3d') return 'cyber_tunnel_3d';
+      if (saved === 'neon_highway_3d') return 'neon_highway_3d';
+      if (saved === 'cyber_matrix') return 'cyber_matrix';
+      if (saved === 'deep_cosmos') return 'deep_cosmos';
+      return 'deep_cosmos'; // Default is Deep Cosmos
+    } catch {
+      return 'deep_cosmos';
+    }
+  });
+
+  const bgThemeRef = useRef<BackgroundThemeId>(bgTheme);
+  useEffect(() => {
+    bgThemeRef.current = bgTheme;
+  }, [bgTheme]);
+
+  const selectBgTheme = (newBg: BackgroundThemeId) => {
+    const target = newBg === 'classic' ? 'cyber_matrix' : newBg;
+    setBgTheme(target);
+    bgThemeRef.current = target;
+    invalidateBackgroundCache();
+    try {
+      localStorage.setItem('blocky_flap_bg_theme', target);
+    } catch {
+      // ignore
+    }
+    sound.playRotate();
   };
 
   // Daily Leaderboard state
@@ -812,9 +865,10 @@ export function FlappyTetrisCanvas() {
     bgScrollSkylineFar: 0,
     bgScrollSkylineMid: 0,
     bgScrollStreak: 0,
-    bgCamY: 280,
+    bgCamY: 0,
     bgBirdScrollX: 0,
     wallOffsetY: 0,
+    bgTunnelOffsetY: 0,
     whiteFlash: 0,
     displayedProgress: 0,
     highScoreFlashTriggered: false,
@@ -1133,9 +1187,10 @@ export function FlappyTetrisCanvas() {
     eng.player.vy = 0;
     eng.player.gravity = 0.19;
     eng.player.jump = -5.5;
-    eng.bgCamY = 280;
+    eng.bgCamY = 0;
     eng.bgBirdScrollX = 0;
     eng.wallOffsetY = 0;
+    eng.bgTunnelOffsetY = 0;
 
     const chosenShape = selectedShapeRef.current;
     const startShape: TetrominoType = chosenShape === 'MORPH' ? 'O' : chosenShape;
@@ -1318,29 +1373,23 @@ export function FlappyTetrisCanvas() {
 
       eng.frames++;
 
-      // PHYSICS & GAME LOGIC UPDATE
-      // Parallax background scrolling:
-      // - Upper background follows the Tetris bird (bgCamY & bgBirdScrollX)
-      // - Bottom ground & stack follow the Tetris walls 1:1 (bgScrollNear & wallOffsetY)
+      // PHYSICS & GAME LOGIC UPDATE (Background is 100% static)
       if (eng.gameState === 'PLAYING') {
-        eng.bgScrollNear += eng.speed;              // Locked 1:1 with Tetris walls
+        eng.bgScrollNear += eng.speed;
         eng.bgScrollFar += eng.speed * 0.45;
         eng.bgScrollDust += eng.speed * 0.25;
         eng.bgScrollSkylineMid += eng.speed * 0.30;
         eng.bgScrollSkylineFar += eng.speed * 0.12;
         eng.bgScrollStreak += eng.speed * 1.8 + 1.2;
-        eng.bgBirdScrollX += eng.speed * 1.15 + Math.max(0, (eng.player.vx || 0) * 0.85);
-        eng.bgCamY += (eng.player.y - eng.bgCamY) * 0.14;
+        eng.bgTunnelOffsetY = (eng.bgTunnelOffsetY || 0) + eng.speed;
       } else {
-        // Subtle ambient drift in Start / Paused / GameOver screens
         eng.bgScrollNear += 0.35;
         eng.bgScrollFar += 0.12;
         eng.bgScrollDust += 0.08;
         eng.bgScrollSkylineMid += 0.10;
         eng.bgScrollSkylineFar += 0.04;
         eng.bgScrollStreak += 1.4;
-        eng.bgBirdScrollX += 0.45;
-        eng.bgCamY += (280 - eng.bgCamY) * 0.08;
+        eng.bgTunnelOffsetY = (eng.bgTunnelOffsetY || 0) + 0.6;
       }
 
       if (eng.gameState === 'PLAYING') {
@@ -1765,21 +1814,30 @@ export function FlappyTetrisCanvas() {
       }
 
       // RENDERING CANVAS:
-      // Clear entire canvas on default screen matrix
+      // Guarantee clean identity matrix (resets any residual canvas transforms)
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, WIDTH, HEIGHT);
 
-      // Track active wall vertical offset (for engine diagnostics only, isolated from background)
-      const activeWall = eng.obstacles.find((o) => !o.passed && o.x + o.width >= eng.player.x - 20) || eng.obstacles[0];
-      if (activeWall && activeWall.baseGapY !== undefined) {
-        eng.wallOffsetY = activeWall.gapY - activeWall.baseGapY;
-      } else {
-        eng.wallOffsetY = 0;
+      // Track active wall vertical position and oscillation so background smoothly follows the Tetris wall ("sumusunod ang background sa pader na Tetris")
+      const activeWall = eng.obstacles.find((o) => !o.passed && o.x + o.width >= eng.player.x - 30) || eng.obstacles[0];
+      let wallTargetY = 0;
+      if (activeWall) {
+        // Altitude displacement of the Tetris wall gap from screen center
+        const gapOffset = activeWall.gapY - HEIGHT / 2;
+        // Dynamic sine oscillation offset of the moving wall
+        const oscOffset = activeWall.baseGapY !== undefined ? activeWall.gapY - activeWall.baseGapY : 0;
+        // Follow the Tetris wall with responsive natural vertical tracking
+        wallTargetY = Math.max(-48, Math.min(48, gapOffset * 0.40 + oscOffset * 0.60));
       }
 
-      // 1. ISOLATED BACKGROUND RENDERING LAYER:
-      // Completely independent from obstacle wall sway, obstacle calculations, and screen shake.
+      // Smooth exponential damping (prevents visual stutter, screen shaking or frame drops on mobile)
+      if (eng.bgCamY === undefined || Number.isNaN(eng.bgCamY)) eng.bgCamY = 0;
+      eng.bgCamY += (wallTargetY - eng.bgCamY) * 0.12;
+      eng.wallOffsetY = eng.bgCamY;
+
+      // 1. FLUID ANIMATED PROCEDURAL NEON BACKGROUND LAYER (100% Canvas, strictly follows Tetris walls & pipes)
       ctx.save();
-      drawCyberpunkBackground(ctx, WIDTH, HEIGHT, eng, activeTheme);
+      drawCyberpunkBackground(ctx, WIDTH, HEIGHT, eng, activeTheme, bgThemeRef.current);
       ctx.restore();
 
       // 2. FOREGROUND & GAMEPLAY PLAYFIELD LAYER (OBSTACLES, PLAYER, PARTICLES):
@@ -2307,9 +2365,6 @@ export function FlappyTetrisCanvas() {
         ctx.restore();
       }
 
-      // Restore Foreground & Playfield layer matrix (ends screenShake transform)
-      ctx.restore();
-
       // 10. Pause UI / HUD elements rendered at the VERY END of the canvas render loop
       // (Guaranteed on top of all pipes/walls, game elements, particles, and background)
       if (eng.gameState === 'PAUSED') {
@@ -2455,6 +2510,19 @@ export function FlappyTetrisCanvas() {
     cycleTheme,
   ]);
 
+  const bgWrapperGradient =
+    bgTheme === 'arcade'
+      ? 'from-[#140624] via-[#090316] to-[#030109]'
+      : bgTheme === 'minimal'
+      ? 'from-[#070e1e] via-[#040712] to-[#010208]'
+      : bgTheme === 'glass'
+      ? 'from-[#070e20] via-[#030713] to-[#010208]'
+      : bgTheme === 'wall3d'
+      ? 'from-[#0d1f30] via-[#06101c] to-[#02050a]'
+      : bgTheme === 'flappy3d'
+      ? 'from-[#180d28] via-[#0b0514] to-[#030108]'
+      : currentTheme.bgGradientClass;
+
   return (
     <div
       id="blocky-flap-wrapper"
@@ -2467,16 +2535,17 @@ export function FlappyTetrisCanvas() {
         border: 'none',
         boxShadow: 'none',
       }}
-      className={`relative w-full h-full min-h-screen h-[100dvh] m-0 p-0 border-0 rounded-none shadow-none flex flex-col items-center justify-center bg-gradient-to-b ${currentTheme.bgGradientClass} overflow-hidden select-none transition-colors duration-300 ${
+      className={`relative w-full h-full min-h-screen h-[100dvh] m-0 p-0 border-0 rounded-none shadow-none flex flex-col items-center justify-center bg-gradient-to-b ${bgWrapperGradient} overflow-hidden select-none transition-colors duration-300 ${
         isShaking ? 'animate-shake' : ''
       }`}
     >
+
       <canvas
         id="game-canvas"
         ref={canvasRef}
         width={400}
         height={640}
-        className="w-full h-full max-h-screen max-w-full aspect-[400/640] object-contain block cursor-pointer transition-all"
+        className="relative z-10 w-full h-full max-h-screen max-w-full aspect-[400/640] object-contain block cursor-pointer transition-all"
         onPointerDown={(e) => {
           e.preventDefault();
           if (gameState === 'START') startGame();
@@ -3161,24 +3230,6 @@ export function FlappyTetrisCanvas() {
             <span className="text-sm text-yellow-300">{highScore}</span>
           </div>
 
-          {/* Main Menu Rewarded Button: GET FREE SHIELD */}
-          <button
-            id="get-free-shield-btn"
-            type="button"
-            onClick={handleGetFreeShieldWatchAd}
-            disabled={hasFreeShieldNextGame}
-            className={`w-full max-w-xs py-2.5 px-4 mb-2 rounded-full font-extrabold text-xs uppercase tracking-wider border transition active:scale-95 flex items-center justify-center gap-1.5 shadow-md ${
-              hasFreeShieldNextGame
-                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300 shadow-[0_0_15px_rgba(52,211,153,0.4)]'
-                : 'bg-cyan-500/20 hover:bg-cyan-500/30 border-cyan-400 text-cyan-200 shadow-[0_0_18px_rgba(6,182,212,0.45)] animate-pulse'
-            }`}
-          >
-            <span>
-              {hasFreeShieldNextGame
-                ? t.freeShieldReadyBtn
-                : t.getFreeShieldBtn}
-            </span>
-          </button>
 
           <button
             id="start-game-btn"
@@ -3207,7 +3258,7 @@ export function FlappyTetrisCanvas() {
               <span>•</span>
               <a
                 id="start-screen-apk-download-btn"
-                href="/blocky-flap.apk"
+                href="./blocky-flap.apk"
                 download="blocky-flap.apk"
                 className="hover:text-cyan-300 transition flex items-center gap-1 underline underline-offset-2 decoration-slate-700 hover:decoration-cyan-400 font-mono"
                 title="Direct Android APK Download"
@@ -3557,7 +3608,7 @@ export function FlappyTetrisCanvas() {
         >
           <div
             id="settings-modal-card"
-            className="relative w-full max-w-sm bg-slate-900/95 border rounded-2xl p-5 shadow-2xl text-slate-200 space-y-4"
+            className="relative w-full max-w-sm max-h-[88vh] overflow-y-auto bg-slate-900/95 border rounded-2xl p-5 shadow-2xl text-slate-200 space-y-4"
             style={{
               borderColor: `${currentTheme.primaryGlow}77`,
               boxShadow: `0 0 30px ${currentTheme.primaryGlow}33`,
@@ -3678,6 +3729,84 @@ export function FlappyTetrisCanvas() {
                         </span>
                       ) : (
                         <span className="text-[10px] text-slate-500 font-mono">{item.badge}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Background Theme Section (Cyber Matrix, Tech Blueprint, Sunset 80s, Deep Cosmos, Cyber City) */}
+            <div className="space-y-2 pt-2.5 border-t border-slate-800">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-400 uppercase tracking-wider">
+                  <Layers className="w-3.5 h-3.5 text-slate-400" />
+                  <span>{t.settingsBgHeader}</span>
+                </div>
+                <span
+                  className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded border"
+                  style={{
+                    borderColor: `${currentTheme.primaryGlow}55`,
+                    color: currentTheme.primaryGlow,
+                  }}
+                >
+                  {BACKGROUND_THEME_OPTIONS.find((b) => b.id === bgTheme || (b.id === 'cyber_matrix' && bgTheme === 'classic'))?.badge || 'THEMES'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2">
+                {BACKGROUND_THEME_OPTIONS.map((item) => {
+                  const isSelected = bgTheme === item.id || (item.id === 'cyber_matrix' && bgTheme === 'classic');
+                  const label = t[item.nameKey] || item.desc;
+                  return (
+                    <button
+                      key={item.id}
+                      id={`settings-bg-theme-${item.id}`}
+                      type="button"
+                      onClick={() => selectBgTheme(item.id)}
+                      className={`w-full p-2.5 rounded-xl border text-left transition flex items-center justify-between gap-3 relative overflow-hidden active:scale-[0.98] ${
+                        isSelected
+                          ? 'bg-slate-800/95 text-white shadow-md'
+                          : 'bg-slate-900/60 hover:bg-slate-800/60 text-slate-300 border-slate-700/60'
+                      }`}
+                      style={
+                        isSelected
+                          ? {
+                              borderColor: currentTheme.primaryGlow,
+                              boxShadow: `0 0 14px ${currentTheme.primaryGlow}44`,
+                            }
+                          : undefined
+                      }
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-xl shrink-0">{item.icon}</span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-black tracking-wide text-white truncate flex items-center gap-2">
+                            <span>{label}</span>
+                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-slate-700/60 text-slate-300 font-normal">
+                              {item.badge}
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                            {item.desc}
+                          </div>
+                        </div>
+                      </div>
+                      {isSelected ? (
+                        <span
+                          className="text-[9px] font-mono font-bold px-2 py-0.5 rounded border shrink-0"
+                          style={{
+                            borderColor: currentTheme.primaryGlow,
+                            color: currentTheme.primaryGlow,
+                            backgroundColor: `${currentTheme.primaryGlow}22`,
+                          }}
+                        >
+                          ACTIVE
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-slate-500 font-mono shrink-0 hover:text-slate-300">
+                          SELECT
+                        </span>
                       )}
                     </button>
                   );

@@ -73,7 +73,7 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
             }}
           >
             <img
-              src="/blocky-flap-logo.png"
+              src="./blocky-flap-logo.png"
               alt="Blocky Flap Logo"
               className="w-full h-full object-cover select-none pointer-events-none rounded-[28%]"
               style={{

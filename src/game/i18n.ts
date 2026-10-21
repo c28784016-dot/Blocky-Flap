@@ -53,6 +53,23 @@ export interface Translations {
   settingsClose: string;
   settingsLangHeader: string;
   settingsThemeHeader: string;
+  settingsBgHeader: string;
+  videoBgToggle: string;
+  videoBgDesc: string;
+  bgCyberMatrix: string;
+  bgTechBlueprint: string;
+  bgSunset80s: string;
+  bgDeepCosmos: string;
+  bgCyberCity: string;
+  bgCyberTunnel3D: string;
+  bgNeonHighway3D: string;
+  bgClassicGrid: string;
+  bgMinimalTetris: string;
+  bgArcadeCyberpunk: string;
+  bgGlass3D: string;
+  bgTetrisWall3D: string;
+  bgMatrix3D: string;
+  bgFlappyBird3D: string;
   tabLocal: string;
   tabGlobal: string;
   globalTop5Title: string;
@@ -203,6 +220,23 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     settingsClose: 'Close',
     settingsLangHeader: 'LANGUAGE',
     settingsThemeHeader: 'NEON THEME',
+    settingsBgHeader: 'BACKGROUND THEME',
+    videoBgToggle: 'Video Background Mode',
+    videoBgDesc: 'Play high-FPS seamless looping MP4 video behind canvas',
+    bgCyberMatrix: 'Cyber Matrix',
+    bgTechBlueprint: 'Tech Blueprint',
+    bgSunset80s: 'Sunset 80s',
+    bgDeepCosmos: 'Deep Cosmos',
+    bgCyberCity: 'Cyber City',
+    bgCyberTunnel3D: 'Cyber Tunnel 3D',
+    bgNeonHighway3D: 'Neon Highway 3D',
+    bgClassicGrid: 'Cyber Matrix',
+    bgMinimalTetris: 'Minimal Tetris (2D)',
+    bgArcadeCyberpunk: 'Arcade Cyberpunk (2D)',
+    bgGlass3D: 'Glass Tetris 3D',
+    bgTetrisWall3D: 'Tetris Wall 3D',
+    bgMatrix3D: 'Tetris Matrix 3D',
+    bgFlappyBird3D: 'Tetris Matrix 3D',
     tabLocal: '📱 LOCAL',
     tabGlobal: '🌍 GLOBAL',
     globalTop5Title: 'GLOBAL TOP 5',
@@ -344,6 +378,23 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     settingsClose: 'Isara',
     settingsLangHeader: 'WIKA (LANGUAGE)',
     settingsThemeHeader: 'NEON TEMA',
+    settingsBgHeader: 'TEMA NG BACKGROUND',
+    videoBgToggle: 'Video Background Mode',
+    videoBgDesc: 'Mag-play ng tuloy-tuloy na looping MP4 video sa likod ng pader',
+    bgCyberMatrix: 'Cyber Matrix',
+    bgTechBlueprint: 'Tech Blueprint',
+    bgSunset80s: 'Sunset 80s',
+    bgDeepCosmos: 'Deep Cosmos (Kalawakan)',
+    bgCyberCity: 'Cyber City (Lungsod Neon)',
+    bgCyberTunnel3D: 'Cyber Tunnel 3D',
+    bgNeonHighway3D: 'Neon Highway 3D',
+    bgClassicGrid: 'Cyber Matrix',
+    bgMinimalTetris: 'Minimal na Tetris (2D)',
+    bgArcadeCyberpunk: 'Arkada Cyberpunk (2D)',
+    bgGlass3D: 'Salamin na Tetris 3D',
+    bgTetrisWall3D: 'Pader na Tetris 3D',
+    bgMatrix3D: 'Tetris Matrix 3D',
+    bgFlappyBird3D: 'Tetris Matrix 3D',
     tabLocal: '📱 LOKAL',
     tabGlobal: '🌍 GLOBAL',
     globalTop5Title: 'PANDAIGDIGANG TOP 5',
@@ -485,6 +536,23 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     settingsClose: 'Cerrar',
     settingsLangHeader: 'IDIOMA',
     settingsThemeHeader: 'TEMA NEÓN',
+    settingsBgHeader: 'TEMA DE FONDO',
+    videoBgToggle: 'Fondo de Video en Bucle',
+    videoBgDesc: 'Reproducir video MP4 en bucle continuo detrás del juego',
+    bgCyberMatrix: 'Matriz Cyber',
+    bgTechBlueprint: 'Plano Técnico',
+    bgSunset80s: 'Atardecer 80s',
+    bgDeepCosmos: 'Cosmos Profundo',
+    bgCyberCity: 'Ciudad Cyber',
+    bgCyberTunnel3D: 'Túnel Cyber 3D',
+    bgNeonHighway3D: 'Autopista Neón 3D',
+    bgClassicGrid: 'Matriz Cyber',
+    bgMinimalTetris: 'Tetris Minimalista (2D)',
+    bgArcadeCyberpunk: 'Arcade Cyberpunk (2D)',
+    bgGlass3D: 'Cristal Tetris 3D',
+    bgTetrisWall3D: 'Muro Tetris 3D',
+    bgMatrix3D: 'Matriz Tetris 3D',
+    bgFlappyBird3D: 'Matriz Tetris 3D',
     tabLocal: '📱 LOCAL',
     tabGlobal: '🌍 GLOBAL',
     globalTop5Title: 'TOP 5 GLOBAL',
@@ -626,6 +694,23 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     settingsClose: '閉じる',
     settingsLangHeader: '言語 (LANGUAGE)',
     settingsThemeHeader: 'ネオンテーマ',
+    settingsBgHeader: '背景テーマ',
+    videoBgToggle: '動画背景モード',
+    videoBgDesc: 'キャンバスの背後で高FPSのMP4動画をループ再生',
+    bgCyberMatrix: 'サイバーマトリックス',
+    bgTechBlueprint: 'テックブループリント',
+    bgSunset80s: 'サンセット80s',
+    bgDeepCosmos: 'ディープコスモス',
+    bgCyberCity: 'サイバーシティ',
+    bgCyberTunnel3D: 'サイバートンネル 3D',
+    bgNeonHighway3D: 'ネオンハイウェイ 3D',
+    bgClassicGrid: 'サイバーマトリックス',
+    bgMinimalTetris: 'ミニマルテトリス (2D)',
+    bgArcadeCyberpunk: 'アーケードサイバーパンク (2D)',
+    bgGlass3D: 'ガラステトリス 3D',
+    bgTetrisWall3D: 'テトリスウォール 3D',
+    bgMatrix3D: 'テトリスマトリックス 3D',
+    bgFlappyBird3D: 'テトリスマトリックス 3D',
     tabLocal: '📱 ローカル',
     tabGlobal: '🌍 グローバル',
     globalTop5Title: '世界 TOP 5',
