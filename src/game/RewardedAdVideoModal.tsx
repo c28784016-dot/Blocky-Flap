@@ -6,7 +6,7 @@ import { fetchVastVideoAd, type ParsedVastAd } from './vastFetcher';
 
 interface RewardedAdVideoModalProps {
   isOpen: boolean;
-  rewardType: 'revive' | 'shield' | 'playAgain';
+  rewardType: 'revive' | 'playAgain' | 'interstitial';
   adMode?: 'test' | 'live';
   currentTheme: NeonTheme;
   t: Translations;
@@ -391,9 +391,9 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
   const rewardLabel =
     rewardType === 'revive'
       ? t.videoAdRewardRevive
-      : rewardType === 'shield'
-      ? t.videoAdRewardShield
-      : t.videoAdRewardPlayAgain;
+      : rewardType === 'playAgain'
+      ? t.videoAdRewardPlayAgain
+      : t.videoAdRewardInterstitial;
 
   return (
     <div
@@ -587,7 +587,11 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
           >
             <CheckCircle2 className="w-5 h-5 text-slate-950 shrink-0" />
             <span>
-              {rewardType === 'playAgain' ? t.videoAdRewardPlayAgain : t.videoAdClaimBtn}
+              {rewardType === 'playAgain'
+                ? t.videoAdRewardPlayAgain
+                : rewardType === 'interstitial'
+                ? t.videoAdContinueMenu
+                : t.videoAdClaimBtn}
             </span>
           </button>
         ) : (

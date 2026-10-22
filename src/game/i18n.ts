@@ -134,6 +134,8 @@ export interface Translations {
   videoAdTitle: string;
   videoAdRewardRevive: string;
   videoAdRewardShield: string;
+  videoAdRewardInterstitial: string;
+  videoAdContinueMenu: string;
   videoAdSecondsRemaining: string;
   videoAdRewardReady: string;
   videoAdClaimBtn: string;
@@ -301,6 +303,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     videoAdTitle: 'REWARDED VIDEO AD',
     videoAdRewardRevive: 'Revive (+1 Extra Life)',
     videoAdRewardShield: '+1 Free Invincibility Shield',
+    videoAdRewardInterstitial: 'Global Score Recorded',
+    videoAdContinueMenu: 'CONTINUE TO MAIN MENU',
     videoAdSecondsRemaining: 'Reward in',
     videoAdRewardReady: '🎉 REWARD UNLOCKED!',
     videoAdClaimBtn: 'CLAIM REWARD & CONTINUE',
@@ -459,6 +463,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     videoAdTitle: 'REWARDED VIDEO AD',
     videoAdRewardRevive: 'Mabuhay Muli (+1 Extra Life)',
     videoAdRewardShield: '+1 Libreng Invincibility Shield',
+    videoAdRewardInterstitial: 'Naitala ang Score sa Global Leaderboard',
+    videoAdContinueMenu: 'TULOY SA MAIN MENU',
     videoAdSecondsRemaining: 'Reward sa loob ng',
     videoAdRewardReady: '🎉 NA-UNLOCK NA ANG REWARD!',
     videoAdClaimBtn: 'KUNIN ANG REWARD AT MAGPATULOY',
@@ -617,6 +623,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     videoAdTitle: 'ANUNCIO DE VIDEO CON RECOMPENSA',
     videoAdRewardRevive: 'Revivir (+1 Vida Extra)',
     videoAdRewardShield: '+1 Escudo de Invencibilidad',
+    videoAdRewardInterstitial: 'Puntaje Global Registrado',
+    videoAdContinueMenu: 'CONTINUAR AL MENÚ',
     videoAdSecondsRemaining: 'Recompensa en',
     videoAdRewardReady: '🎉 ¡RECOMPENSA DESBLOQUEADA!',
     videoAdClaimBtn: 'RECLAMAR RECOMPENSA Y CONTINUAR',
@@ -775,6 +783,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     videoAdTitle: 'リワード動画広告',
     videoAdRewardRevive: '復活 (+1 エクストラライフ)',
     videoAdRewardShield: '+1 無料無敵シールド',
+    videoAdRewardInterstitial: 'スコア送信完了',
+    videoAdContinueMenu: 'メインメニューへ進む',
     videoAdSecondsRemaining: 'リワードまで',
     videoAdRewardReady: '🎉 リワード獲得可能！',
     videoAdClaimBtn: 'リワードを受け取って続行',

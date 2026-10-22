@@ -51,8 +51,7 @@ import {
   MissionId,
 } from './missions';
 import { DailyMissionsModal } from './DailyMissionsModal';
-import { VignetteAdModal } from './VignetteAdModal';
-import { canShowGameStartVignette, incrementRunCount, VignetteTriggerReason } from './vignetteAd';
+import { canShowPostScoreVideoAd, markPostScoreAdShown } from './interstitialAd';
 import { DailyMissionsCard } from './DailyMissionsCard';
 import { LegalModal } from './LegalModal';
 import { RewardedAdVideoModal } from './RewardedAdVideoModal';
@@ -215,119 +214,156 @@ function drawRoundedRect(
   if (ctx.roundRect) {
     ctx.roundRect(x, y, w, h, r);
   } else {
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.arcTo(x + w, y, x + w, y + r, r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
-    ctx.lineTo(x + r, y + h);
-    ctx.arcTo(x, y + h, x, y + h - r, r);
-    ctx.lineTo(x, y + r);
-    ctx.arcTo(x, y, x + r, y, r);
+    ctx.rect(x, y, w, h);
   }
 }
 
-/**
- * Renders a single 3D-beveled solid Tetris brick using the active neon theme
- */
 function draw3DTetrisBrick(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   w: number,
   h: number,
-  isMatched: boolean,
-  rowIdx: number,
-  colIdx: number,
-  _theme: NeonTheme
+  isOpening: boolean,
+  row = 0,
+  col = 0,
+  theme?: any
 ) {
-  const bevel = 3;
-  const alt = (rowIdx + colIdx) % 2 === 0;
-
-  let baseColor: string;
+  const isAlt = (col + row) % 2 === 0;
+  let bgFill: string;
   let topHighlight: string;
   let leftHighlight: string;
-  let bottomShadow: string;
+  let botShadow: string;
   let rightShadow: string;
-  let innerFace: string;
-  let innerGlint: string;
+  let innerFill: string;
+  let innerShine: string;
 
-  if (isMatched) {
-    baseColor = alt ? '#063821' : '#042a19';
-    topHighlight = 'rgba(52, 211, 153, 0.95)';
-    leftHighlight = 'rgba(52, 211, 153, 0.75)';
-    bottomShadow = '#021a0f';
-    rightShadow = '#010f09';
-    innerFace = '#0a4b2c';
-    innerGlint = 'rgba(52, 211, 153, 0.28)';
+  if (isOpening) {
+    bgFill = isAlt ? "#063821" : "#042a19";
+    topHighlight = "rgba(52, 211, 153, 0.95)";
+    leftHighlight = "rgba(52, 211, 153, 0.75)";
+    botShadow = "#021a0f";
+    rightShadow = "#010f09";
+    innerFill = "#0a4b2c";
+    innerShine = "rgba(52, 211, 153, 0.28)";
   } else {
-    // Alert red bricks when unmatched
-    baseColor = alt ? '#380a0a' : '#270505';
-    topHighlight = 'rgba(244, 63, 94, 0.95)';
-    leftHighlight = 'rgba(244, 63, 94, 0.75)';
-    bottomShadow = '#1b0303';
-    rightShadow = '#100202';
-    innerFace = '#4c0d0d';
-    innerGlint = 'rgba(244, 63, 94, 0.28)';
+    bgFill = isAlt ? "#380a0a" : "#270505";
+    topHighlight = "rgba(244, 63, 94, 0.95)";
+    leftHighlight = "rgba(244, 63, 94, 0.75)";
+    botShadow = "#1b0303";
+    rightShadow = "#100202";
+    innerFill = "#4c0d0d";
+    innerShine = "rgba(244, 63, 94, 0.28)";
   }
 
-  // 1. Base rectangle
-  ctx.fillStyle = baseColor;
+  ctx.fillStyle = bgFill;
   ctx.fillRect(x, y, w, h);
 
-  // 2. Top bevel (light source from top)
+  // Top highlight
   ctx.fillStyle = topHighlight;
   ctx.beginPath();
   ctx.moveTo(x, y);
   ctx.lineTo(x + w, y);
-  ctx.lineTo(x + w - bevel, y + bevel);
-  ctx.lineTo(x + bevel, y + bevel);
+  ctx.lineTo(x + w - 3, y + 3);
+  ctx.lineTo(x + 3, y + 3);
   ctx.closePath();
   ctx.fill();
 
-  // 3. Left bevel (light source from left)
+  // Left highlight
   ctx.fillStyle = leftHighlight;
   ctx.beginPath();
   ctx.moveTo(x, y);
-  ctx.lineTo(x + bevel, y + bevel);
-  ctx.lineTo(x + bevel, y + h - bevel);
+  ctx.lineTo(x + 3, y + 3);
+  ctx.lineTo(x + 3, y + h - 3);
   ctx.lineTo(x, y + h);
   ctx.closePath();
   ctx.fill();
 
-  // 4. Bottom bevel (dark cast shadow)
-  ctx.fillStyle = bottomShadow;
+  // Bottom shadow
+  ctx.fillStyle = botShadow;
   ctx.beginPath();
   ctx.moveTo(x, y + h);
-  ctx.lineTo(x + bevel, y + h - bevel);
-  ctx.lineTo(x + w - bevel, y + h - bevel);
+  ctx.lineTo(x + 3, y + h - 3);
+  ctx.lineTo(x + w - 3, y + h - 3);
   ctx.lineTo(x + w, y + h);
   ctx.closePath();
   ctx.fill();
 
-  // 5. Right bevel (shadow side)
+  // Right shadow
   ctx.fillStyle = rightShadow;
   ctx.beginPath();
   ctx.moveTo(x + w, y);
   ctx.lineTo(x + w, y + h);
-  ctx.lineTo(x + w - bevel, y + h - bevel);
-  ctx.lineTo(x + w - bevel, y + bevel);
+  ctx.lineTo(x + w - 3, y + h - 3);
+  ctx.lineTo(x + w - 3, y + 3);
   ctx.closePath();
   ctx.fill();
 
-  // 6. Inset center face with subtle neon glint
-  if (w > bevel * 2 && h > bevel * 2) {
-    ctx.fillStyle = innerFace;
-    ctx.fillRect(x + bevel, y + bevel, w - bevel * 2, h - bevel * 2);
-
-    ctx.fillStyle = innerGlint;
-    ctx.fillRect(x + bevel + 1, y + bevel + 1, Math.max(1, w - bevel * 2 - 2), 2);
+  if (w > 6 && h > 6) {
+    ctx.fillStyle = innerFill;
+    ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
+    ctx.fillStyle = innerShine;
+    ctx.fillRect(x + 4, y + 4, Math.max(1, w - 8), 2);
   }
 
-  // 7. Hairline brick mortar divider line
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.5)";
   ctx.lineWidth = 0.8;
   ctx.strokeRect(x, y, w, h);
+}
+
+export interface ShieldPowerup {
+  id: number;
+  x: number;
+  y: number;
+  baseY: number;
+  radius: number;
+  collected: boolean;
+}
+
+export interface GameEngineState {
+  gameState: "START" | "PLAYING" | "PAUSED" | "GAMEOVER";
+  score: number;
+  frames: number;
+  speed: number;
+  player: {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    gravity: number;
+    jump: number;
+    shape: TetrominoType;
+    rotation: number;
+    angle: number;
+  };
+  obstacles: Obstacle[];
+  particles: Particle[];
+  floatingTexts: FloatingText[];
+  screenShake: number;
+  morphGrace: number;
+  rotatesThisRun: number;
+  combo: number;
+  comboFlash: number;
+  maxComboThisRun: number;
+  isFastFalling: boolean;
+  speedTier: number;
+  bgScrollNear: number;
+  bgScrollFar: number;
+  bgScrollDust: number;
+  bgScrollSkylineFar: number;
+  bgScrollSkylineMid: number;
+  bgScrollStreak: number;
+  bgCamY: number;
+  bgBirdScrollX: number;
+  wallOffsetY: number;
+  bgTunnelOffsetY: number;
+  whiteFlash: number;
+  displayedProgress: number;
+  highScoreFlashTriggered: boolean;
+  shieldPowerups: ShieldPowerup[];
+  shieldActive: boolean;
+  shieldTimer: number;
+  shieldMaxTimer: number;
 }
 
 export function FlappyTetrisCanvas() {
@@ -336,118 +372,107 @@ export function FlappyTetrisCanvas() {
   // Language state
   const [lang, setLang] = useState<Language>(() => {
     try {
-      const saved = localStorage.getItem('blocky_flap_lang');
-      if (saved === 'tl' || saved === 'en' || saved === 'es' || saved === 'ja') {
-        return saved as Language;
+      const saved = localStorage.getItem("blocky_flap_lang");
+      if (saved === "fil" || saved === "tl" || saved === "en" || saved === "es" || saved === "ja") {
+        return (saved === "tl" ? "fil" : saved) as Language;
       }
     } catch {
       // ignore
     }
-    return 'en';
+    return "en";
   });
-
   const t = TRANSLATIONS[lang];
 
-  // Neon Theme state (Primary default theme is Toxic Green: Lime & Emerald glow)
+  // Neon Theme state
   const [themeId, setThemeId] = useState<NeonThemeId>(() => {
     try {
-      const explicit = localStorage.getItem('blocky_flap_theme_explicit');
-      if (explicit === 'toxic' || explicit === 'midnight' || explicit === 'cyberpunk') {
-        return explicit as NeonThemeId;
-      }
-      const saved = localStorage.getItem('blocky_flap_theme');
-      // If user previously selected 'midnight' or 'toxic', keep it; default to primary green ('toxic')
-      if (saved === 'midnight' || saved === 'toxic') {
-        return saved as NeonThemeId;
-      }
+      const explicit = localStorage.getItem("blocky_flap_theme_explicit");
+      if (explicit === "toxic" || explicit === "midnight" || explicit === "cyberpunk") return explicit;
+      const saved = localStorage.getItem("blocky_flap_theme");
+      if (saved === "midnight" || saved === "toxic") return saved;
     } catch {
       // ignore
     }
-    return 'toxic';
+    return "toxic";
   });
-
   const currentTheme = NEON_THEMES[themeId];
   const themeRef = useRef<NeonTheme>(currentTheme);
   useEffect(() => {
     themeRef.current = NEON_THEMES[themeId];
   }, [themeId]);
 
-  const selectTheme = (newThemeId: NeonThemeId) => {
-    setThemeId(newThemeId);
-    themeRef.current = NEON_THEMES[newThemeId];
-    invalidateBackgroundCache();
+  const selectTheme = (id: NeonThemeId) => {
+    setThemeId(id);
+    themeRef.current = NEON_THEMES[id];
     try {
-      localStorage.setItem('blocky_flap_theme', newThemeId);
-      localStorage.setItem('blocky_flap_theme_explicit', newThemeId);
+      localStorage.setItem("blocky_flap_theme", id);
+      localStorage.setItem("blocky_flap_theme_explicit", id);
     } catch {
       // ignore
     }
   };
 
   const cycleTheme = () => {
-    const ids: NeonThemeId[] = ['toxic', 'midnight', 'cyberpunk'];
-    const next = ids[(ids.indexOf(themeId) + 1) % ids.length];
+    const list: NeonThemeId[] = ["toxic", "midnight", "cyberpunk"];
+    const idx = list.indexOf(themeId);
+    const next = list[(idx + 1) % list.length];
     selectTheme(next);
   };
 
-  // Background Theme state (Cyber Matrix, Tech Blueprint, Sunset 80s, Deep Cosmos, Cyber City, Cyber Tunnel 3D, Neon Highway 3D)
-  const VALID_BG_THEMES: BackgroundThemeId[] = [
-    'cyber_matrix',
-    'tech_blueprint',
-    'sunset_80s',
-    'deep_cosmos',
-    'cyber_city',
-    'cyber_tunnel_3d',
-    'neon_highway_3d',
-    'classic',
-  ];
-
+  // Background Theme state
   const [bgTheme, setBgTheme] = useState<BackgroundThemeId>(() => {
     try {
-      const saved = localStorage.getItem('blocky_flap_bg_theme') as BackgroundThemeId | null;
-      if (saved === 'tech_blueprint') return 'tech_blueprint';
-      if (saved === 'sunset_80s') return 'sunset_80s';
-      if (saved === 'cyber_city') return 'cyber_city';
-      if (saved === 'cyber_tunnel_3d') return 'cyber_tunnel_3d';
-      if (saved === 'neon_highway_3d') return 'neon_highway_3d';
-      if (saved === 'cyber_matrix') return 'cyber_matrix';
-      if (saved === 'deep_cosmos') return 'deep_cosmos';
-      return 'deep_cosmos'; // Default is Deep Cosmos
+      const saved = localStorage.getItem("blocky_flap_bg_theme");
+      if (saved === "tech_blueprint" || saved === "sunset_80s" || saved === "cyber_city" || saved === "cyber_tunnel_3d" || saved === "neon_highway_3d" || saved === "cyber_matrix") {
+        return saved as BackgroundThemeId;
+      }
+      return "deep_cosmos";
     } catch {
-      return 'deep_cosmos';
+      return "deep_cosmos";
     }
   });
-
-  const bgThemeRef = useRef<BackgroundThemeId>(bgTheme);
-  useEffect(() => {
-    bgThemeRef.current = bgTheme;
-  }, [bgTheme]);
-
-  const selectBgTheme = (newBg: BackgroundThemeId) => {
-    const target = newBg === 'classic' ? 'cyber_matrix' : newBg;
-    setBgTheme(target);
-    bgThemeRef.current = target;
-    invalidateBackgroundCache();
+  const bgThemeId = bgTheme;
+  const setBgThemeId = setBgTheme;
+  const unusedBgTheme = useState<BackgroundThemeId>(() => {
     try {
-      localStorage.setItem('blocky_flap_bg_theme', target);
+      const saved = localStorage.getItem("blocky_flap_bg_theme");
+      if (saved === "tech_blueprint" || saved === "sunset_80s" || saved === "cyber_city" || saved === "cyber_tunnel_3d" || saved === "neon_highway_3d" || saved === "cyber_matrix") {
+        return saved;
+      }
+      return "deep_cosmos";
+    } catch {
+      return "deep_cosmos";
+    }
+  });
+  const bgThemeRef = useRef<BackgroundThemeId>(bgThemeId);
+  useEffect(() => {
+    bgThemeRef.current = bgThemeId;
+  }, [bgThemeId]);
+
+  const selectBgTheme = (id: BackgroundThemeId) => {
+    const target = (id as any) === "classic" ? "cyber_matrix" : id;
+    setBgThemeId(target);
+    bgThemeRef.current = target;
+    try {
+      localStorage.setItem("blocky_flap_bg_theme", target);
     } catch {
       // ignore
     }
     sound.playRotate();
   };
 
-  // Daily Leaderboard state
+  // Leaderboard state
   const [dailyScores, setDailyScores] = useState<number[]>(() => getDailyLeaderboard().scores);
   const [todayRank, setTodayRank] = useState<number | null>(null);
   const [todayDateStr, setTodayDateStr] = useState<string>(() => getLocalTodayDateString());
 
-  // Game UI state
-  const [gameState, setGameState] = useState<'START' | 'PLAYING' | 'PAUSED' | 'GAMEOVER'>('START');
+  // Game lifecycle
+  const [gameState, setGameState] = useState<"START" | "PLAYING" | "PAUSED" | "GAMEOVER">("START");
   const [currentScore, setCurrentScore] = useState<number>(0);
   const [finalScore, setFinalScore] = useState<number>(0);
   const [highScore, setHighScore] = useState<number>(() => {
     try {
-      return parseInt(localStorage.getItem('blocky_flap_best') || '0', 10) || 0;
+      return parseInt(localStorage.getItem("blocky_flap_best") || "0", 10) || 0;
     } catch {
       return 0;
     }
@@ -457,140 +482,127 @@ export function FlappyTetrisCanvas() {
     highScoreRef.current = highScore;
   }, [highScore]);
 
-  const [deathReasonKey, setDeathReasonKey] = useState<
-    'deathWall' | 'deathCeiling' | 'deathGround' | 'deathWrongRotation'
-  >('deathWall');
+  const [deathReason, setDeathReason] = useState<"deathWall" | "deathWrongRotation" | "deathCeiling" | "deathGround">("deathWall");
   const [isNewHigh, setIsNewHigh] = useState<boolean>(false);
-  const [isSoundOn, setIsSoundOn] = useState<boolean>(sound.enabled);
-  const [isMusicOn, setIsMusicOn] = useState<boolean>(sound.musicEnabled);
-  const [selectedShape, setSelectedShape] = useState<TetrominoType | 'MORPH'>('MORPH');
-  const selectedShapeRef = useRef<TetrominoType | 'MORPH'>('MORPH');
-  selectedShapeRef.current = selectedShape;
-  const [activeShape, setActiveShape] = useState<TetrominoType>('O');
-  const [activeRot, setActiveRot] = useState<number>(0);
   const [isShaking, setIsShaking] = useState<boolean>(false);
 
-  // Fullscreen API & Fullscreen Mode states
+  // Audio toggles
+  const [isSoundOn, setIsSoundOn] = useState<boolean>(sound.enabled);
+  const [isMusicOn, setIsMusicOn] = useState<boolean>(sound.musicEnabled);
+
+  // Chosen starting tetromino block
+  const [selectedShape, setSelectedShape] = useState<TetrominoType | "MORPH">("MORPH");
+  const selectedShapeRef = useRef<TetrominoType | "MORPH">("MORPH");
+  selectedShapeRef.current = selectedShape;
+
+  // Active shape displayed in HUD
+  const [activeShape, setActiveShape] = useState<TetrominoType>("O");
+  const [activeRot, setActiveRot] = useState<number>(0);
+
+  // Fullscreen support
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
   useEffect(() => {
-    const handleFsChange = () => {
-      const isFs = Boolean(
+    const updateFsState = () => {
+      const isFs = !!(
         document.fullscreenElement ||
-        (document as unknown as { webkitFullscreenElement?: Element }).webkitFullscreenElement ||
-        (document as unknown as { mozFullScreenElement?: Element }).mozFullScreenElement ||
-        (document as unknown as { msFullscreenElement?: Element }).msFullscreenElement
+        (document as any).webkitFullscreenElement ||
+        (document as any).mozFullScreenElement ||
+        (document as any).msFullscreenElement
       );
       setIsFullscreen(isFs);
     };
-
-    document.addEventListener('fullscreenchange', handleFsChange);
-    document.addEventListener('webkitfullscreenchange', handleFsChange);
-    document.addEventListener('mozfullscreenchange', handleFsChange);
-    document.addEventListener('MSFullscreenChange', handleFsChange);
-
+    document.addEventListener("fullscreenchange", updateFsState);
+    document.addEventListener("webkitfullscreenchange", updateFsState);
+    document.addEventListener("mozfullscreenchange", updateFsState);
+    document.addEventListener("MSFullscreenChange", updateFsState);
     return () => {
-      document.removeEventListener('fullscreenchange', handleFsChange);
-      document.removeEventListener('webkitfullscreenchange', handleFsChange);
-      document.removeEventListener('mozfullscreenchange', handleFsChange);
-      document.removeEventListener('MSFullscreenChange', handleFsChange);
+      document.removeEventListener("fullscreenchange", updateFsState);
+      document.removeEventListener("webkitfullscreenchange", updateFsState);
+      document.removeEventListener("mozfullscreenchange", updateFsState);
+      document.removeEventListener("MSFullscreenChange", updateFsState);
     };
   }, []);
 
   const toggleFullscreen = useCallback(async () => {
     try {
-      const isFs = Boolean(
+      if (
         document.fullscreenElement ||
-        (document as unknown as { webkitFullscreenElement?: Element }).webkitFullscreenElement ||
-        (document as unknown as { mozFullScreenElement?: Element }).mozFullScreenElement ||
-        (document as unknown as { msFullscreenElement?: Element }).msFullscreenElement
-      );
-
-      if (!isFs) {
-        const target = wrapperRef.current || document.documentElement;
-        if (target.requestFullscreen) {
-          await target.requestFullscreen();
-        } else if ((target as unknown as { webkitRequestFullscreen?: () => Promise<void> }).webkitRequestFullscreen) {
-          await (target as unknown as { webkitRequestFullscreen: () => Promise<void> }).webkitRequestFullscreen();
-        } else if ((target as unknown as { mozRequestFullScreen?: () => Promise<void> }).mozRequestFullScreen) {
-          await (target as unknown as { mozRequestFullScreen: () => Promise<void> }).mozRequestFullScreen();
-        } else if ((target as unknown as { msRequestFullscreen?: () => Promise<void> }).msRequestFullscreen) {
-          await (target as unknown as { msRequestFullscreen: () => Promise<void> }).msRequestFullscreen();
-        } else {
-          // Fallback for browsers with restricted Fullscreen API
-          setIsFullscreen(true);
-        }
-      } else {
-        if (document.exitFullscreen) {
-          await document.exitFullscreen();
-        } else if ((document as unknown as { webkitExitFullscreen?: () => Promise<void> }).webkitExitFullscreen) {
-          await (document as unknown as { webkitExitFullscreen: () => Promise<void> }).webkitExitFullscreen();
-        } else if ((document as unknown as { mozCancelFullScreen?: () => Promise<void> }).mozCancelFullScreen) {
-          await (document as unknown as { mozCancelFullScreen: () => Promise<void> }).mozCancelFullScreen();
-        } else if ((document as unknown as { msExitFullscreen?: () => Promise<void> }).msExitFullscreen) {
-          await (document as unknown as { msExitFullscreen: () => Promise<void> }).msExitFullscreen();
-        }
+        (document as any).webkitFullscreenElement ||
+        (document as any).mozFullScreenElement ||
+        (document as any).msFullscreenElement
+      ) {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if ((document as any).webkitExitFullscreen) await (document as any).webkitExitFullscreen();
+        else if ((document as any).mozCancelFullScreen) await (document as any).mozCancelFullScreen();
+        else if ((document as any).msExitFullscreen) await (document as any).msExitFullscreen();
         setIsFullscreen(false);
+      } else {
+        const el = containerRef.current || document.documentElement;
+        if (el.requestFullscreen) await el.requestFullscreen();
+        else if ((el as any).webkitRequestFullscreen) await (el as any).webkitRequestFullscreen();
+        else if ((el as any).mozRequestFullScreen) await (el as any).mozRequestFullScreen();
+        else if ((el as any).msRequestFullscreen) await (el as any).msRequestFullscreen();
+        setIsFullscreen(true);
       }
     } catch {
-      // Toggle CSS fallback if native API is blocked in iframe/sandboxed environment
       setIsFullscreen((prev) => !prev);
     }
   }, []);
 
-  // Combo Multiplier & Floating Instructional Guide states
+  // Combo multiplier state
   const [currentCombo, setCurrentCombo] = useState<number>(1);
-  const [showControlsGuide, setShowControlsGuide] = useState<boolean>(false);
-  const guideTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Instruction views limit: shown max 2 times across gameplay
+  // Instructions & Guide
+  const [showControlsGuide, setShowControlsGuide] = useState<boolean>(false);
+  const guideTimerRef = useRef<any>(null);
   const [instructionViews, setInstructionViews] = useState<number>(() => {
     try {
-      const raw = localStorage.getItem('blocky_flap_instruction_views');
-      return raw ? parseInt(raw, 10) || 0 : 0;
+      const v = localStorage.getItem("blocky_flap_instruction_views");
+      return (v && parseInt(v, 10)) || 0;
     } catch {
       return 0;
     }
   });
   const [isInstructionsExpanded, setIsInstructionsExpanded] = useState<boolean>(() => {
     try {
-      const raw = localStorage.getItem('blocky_flap_instruction_views');
-      const views = raw ? parseInt(raw, 10) || 0 : 0;
-      return views < 2;
+      const v = localStorage.getItem("blocky_flap_instruction_views");
+      return ((v && parseInt(v, 10)) || 0) < 2;
     } catch {
       return true;
     }
   });
+
+  // In-game Toast notification
   const [generalToast, setGeneralToast] = useState<string | null>(null);
-  const [generalToastType, setGeneralToastType] = useState<'info' | 'success' | 'warning'>('info');
-  const toastTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const [generalToastType, setGeneralToastType] = useState<"info" | "success" | "warning" | "error">("info");
+  const toastType = generalToastType;
+  const setToastType = setGeneralToastType;
+  const toastTimerRef = useRef<any>(null);
+  const showToastMessage = useCallback((msg: string, type: "info" | "success" | "warning" | "error" = "info", dur = 3500) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setGeneralToast(msg);
+    setToastType(type);
+    toastTimerRef.current = setTimeout(() => {
+      setGeneralToast(null);
+    }, dur);
+  }, []);
 
-  const showToastMessage = useCallback(
-    (msg: string, type: 'info' | 'success' | 'warning' = 'info', durationMs = 3500) => {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      setGeneralToast(msg);
-      setGeneralToastType(type);
-      toastTimerRef.current = setTimeout(() => {
-        setGeneralToast(null);
-      }, durationMs);
-    },
-    []
-  );
-
-  // Fast Fall & Dynamic Difficulty states
+  // Fast Fall & Speed HUD state
   const [isFastFalling, setIsFastFalling] = useState<boolean>(false);
   const [currentSpeed, setCurrentSpeed] = useState<number>(1.95);
 
-  // Invincibility Shield power-up states
+  // Active Invincibility Shield Barrier state
   const [isShieldActive, setIsShieldActive] = useState<boolean>(false);
   const [shieldRemainingPct, setShieldRemainingPct] = useState<number>(1);
 
-  // Frequency Logic: Death / Game Over counter
+  // Play count & GameOver count tracking
   const [playCount, setPlayCount] = useState<number>(() => {
     try {
-      const stored = localStorage.getItem('blocky_flap_game_over_count');
-      return stored ? parseInt(stored, 10) || 0 : 0;
+      const val = localStorage.getItem("blocky_flap_game_over_count");
+      return (val && parseInt(val, 10)) || 0;
     } catch {
       return 0;
     }
@@ -598,25 +610,24 @@ export function FlappyTetrisCanvas() {
   const playCountRef = useRef<number>(playCount);
   const gameOverCountRef = useRef<number>(playCount);
 
-  // Remove Ads Pass ref (skips all Play Again ads if active)
+  // Remove Ads Pass check
   const hasRemoveAdsPassRef = useRef<boolean>(
     (() => {
       try {
-        return localStorage.getItem('blocky_flap_remove_ads_pass') === 'true';
+        return localStorage.getItem("blocky_flap_remove_ads_pass") === "true";
       } catch {
         return false;
       }
     })()
   );
 
-  // Standalone / APK Fullscreen Mode detection for elevated touch controls
+  // Standalone PWA detection
   const [isStandaloneMode, setIsStandaloneMode] = useState<boolean>(() => {
     try {
       return (
-        window.matchMedia('(display-mode: standalone)').matches ||
-        window.matchMedia('(display-mode: fullscreen)').matches ||
-        // @ts-expect-error navigator.standalone exists on iOS Safari PWA
-        window.navigator.standalone === true
+        window.matchMedia("(display-mode: standalone)").matches ||
+        window.matchMedia("(display-mode: fullscreen)").matches ||
+        (window.navigator as any).standalone === true
       );
     } catch {
       return false;
@@ -625,41 +636,32 @@ export function FlappyTetrisCanvas() {
 
   useEffect(() => {
     try {
-      const standaloneMq = window.matchMedia('(display-mode: standalone)');
-      const fullscreenMq = window.matchMedia('(display-mode: fullscreen)');
-      const checkMode = () => {
-        setIsStandaloneMode(
-          standaloneMq.matches ||
-          fullscreenMq.matches ||
-          // @ts-expect-error navigator.standalone exists on iOS Safari PWA
-          window.navigator.standalone === true
-        );
+      const m1 = window.matchMedia("(display-mode: standalone)");
+      const m2 = window.matchMedia("(display-mode: fullscreen)");
+      const update = () => {
+        setIsStandaloneMode(m1.matches || m2.matches || (window.navigator as any).standalone === true);
       };
-      standaloneMq.addEventListener?.('change', checkMode);
-      fullscreenMq.addEventListener?.('change', checkMode);
-      window.addEventListener('resize', checkMode);
+      m1.addEventListener?.("change", update);
+      m2.addEventListener?.("change", update);
+      window.addEventListener("resize", update);
       return () => {
-        standaloneMq.removeEventListener?.('change', checkMode);
-        fullscreenMq.removeEventListener?.('change', checkMode);
-        window.removeEventListener('resize', checkMode);
+        m1.removeEventListener?.("change", update);
+        m2.removeEventListener?.("change", update);
+        window.removeEventListener("resize", update);
       };
     } catch {
       // ignore
     }
   }, []);
 
-  // HilltopAds VAST 3.0 Video Ad Integration states (Rewarded Revive, Free Shield & Play Again)
+  // VAST 3.0 Video Ad Integration states
   const [hasRevivedThisRun, setHasRevivedThisRun] = useState<boolean>(false);
   const hasRevivedThisRunRef = useRef<boolean>(false);
-  const [hasFreeShieldNextGame, setHasFreeShieldNextGame] = useState<boolean>(false);
-  const hasFreeShieldNextGameRef = useRef<boolean>(false);
   const [isVideoAdOpen, setIsVideoAdOpen] = useState<boolean>(false);
-  const [videoAdRewardType, setVideoAdRewardType] = useState<'revive' | 'shield' | 'playAgain'>('revive');
+  const [videoAdRewardType, setVideoAdRewardType] = useState<"revive" | "playAgain" | "interstitial">("revive");
+  const adMode: "live" = "live";
 
-  // Official Production Release: Live ads (HilltopAds real revenue) permanently locked as default
-  const adMode: 'live' = 'live';
-
-  // Keep body[data-game-state] synced so Clean HUD CSS blocks any ad overlays during active gameplay
+  // Synced dataset on document.body for clean HUD
   useEffect(() => {
     try {
       document.body.dataset.gameState = gameState;
@@ -668,43 +670,37 @@ export function FlappyTetrisCanvas() {
     }
   }, [gameState]);
 
-  // Synchronize 8-bit chiptune background music loop with gameState and Ad status
+  // Audio background music sync
   useEffect(() => {
     if (isVideoAdOpen) {
       sound.pauseBgm();
       return;
     }
-
-    if (gameState === 'PLAYING') {
+    if (gameState === "PLAYING") {
       sound.startBgm();
-    } else if (gameState === 'PAUSED') {
+    } else if (gameState === "PAUSED") {
       sound.pauseBgm();
-    } else if (gameState === 'GAMEOVER') {
+    } else if (gameState === "GAMEOVER") {
       sound.stopBgm();
     }
   }, [gameState, isVideoAdOpen]);
 
-  // Clean up BGM on component unmount
   useEffect(() => {
     return () => {
       sound.stopBgm();
     };
   }, []);
 
-  // Cleanup guide timer on unmount
   useEffect(() => {
     return () => {
       if (guideTimerRef.current) clearTimeout(guideTimerRef.current);
     };
   }, []);
 
-  // Settings Modal state
+  // Modals state
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isLegalOpen, setIsLegalOpen] = useState<boolean>(false);
-  const [isVignetteOpen, setIsVignetteOpen] = useState<boolean>(false);
-  const [vignetteTrigger, setVignetteTrigger] = useState<VignetteTriggerReason>("GAME_START");
   const [isTop100Expanded, setIsTop100Expanded] = useState<boolean>(false);
-  const pendingStartFlightRef = useRef<boolean>(false);
 
   // Daily Missions state
   const [missionsState, setMissionsState] = useState<DailyMissionsStorage>(() => loadDailyMissions());
@@ -715,17 +711,17 @@ export function FlappyTetrisCanvas() {
     setUnlockedToast({ icon, name });
     sound.playMissionClaim();
     setTimeout(() => {
-      setUnlockedToast((curr) => (curr?.name === name ? null : curr));
+      setUnlockedToast((prev) => (prev?.name === name ? null : prev));
     }, 3500);
   }, []);
 
   const handleClaimMission = useCallback(
-    (id: MissionId) => {
+    (missionId: MissionId) => {
       setMissionsState((prev) => {
-        const next = claimMissionReward(prev, id);
-        const def = MISSION_DEFINITIONS.find((m) => m.id === id);
+        const next = claimMissionReward(prev, missionId);
+        const def = MISSION_DEFINITIONS.find((m) => m.id === missionId);
         if (def) {
-          showBadgeToast(def.badge.icon, t[def.badge.nameKey]);
+          showBadgeToast(def.badge.icon, (t as any)[def.badge.nameKey] || "Mission Complete");
         }
         return next;
       });
@@ -733,19 +729,19 @@ export function FlappyTetrisCanvas() {
     [t, showBadgeToast]
   );
 
-  // Leaderboard Tab state (Local vs Global)
-  const [leaderboardTab, setLeaderboardTab] = useState<'local' | 'global'>('local');
+  // Global Leaderboard tab & entries
+  const [leaderboardTab, setLeaderboardTab] = useState<"local" | "global">("local");
   const [globalEntries, setGlobalEntries] = useState<GlobalLeaderboardEntry[]>(() => getCachedGlobalLeaderboard());
   const [isGlobalOffline, setIsGlobalOffline] = useState<boolean>(false);
   const [isLoadingGlobal, setIsLoadingGlobal] = useState<boolean>(false);
 
-  // Player Tag state for High Score Arcade initials (3 letters)
+  // Player Tag submission
   const [playerTag, setPlayerTag] = useState<string>(() => getLastPlayerTag());
   const [isSubmittedGlobal, setIsSubmittedGlobal] = useState<boolean>(false);
   const [isSubmittingGlobal, setIsSubmittingGlobal] = useState<boolean>(false);
   const [submittedRank, setSubmittedRank] = useState<number | null>(null);
 
-  // Load global scores helper
+  // Fetch Cloudflare D1 Top 100 Leaderboard
   const loadGlobalScores = useCallback(async () => {
     setIsLoadingGlobal(true);
     try {
@@ -759,7 +755,6 @@ export function FlappyTetrisCanvas() {
     }
   }, []);
 
-  // Sync daily leaderboard and refresh global on state transitions
   useEffect(() => {
     const lb = getDailyLeaderboard();
     setDailyScores(lb.scores);
@@ -767,11 +762,11 @@ export function FlappyTetrisCanvas() {
     loadGlobalScores();
   }, [gameState, loadGlobalScores]);
 
-  // Submit global score
+  // Submit high score to Cloudflare D1 Global Leaderboard
   const handleTagSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (isSubmittedGlobal || isSubmittingGlobal || finalScore <= 0) return;
-    const tag = (playerTag.trim().slice(0, 3).toUpperCase() || 'AAA');
+    const tag = playerTag.trim().slice(0, 3).toUpperCase() || "AAA";
     setIsSubmittingGlobal(true);
     try {
       const res = await submitGlobalScore(tag, finalScore);
@@ -779,7 +774,14 @@ export function FlappyTetrisCanvas() {
       setIsGlobalOffline(res.isOffline);
       setSubmittedRank(res.rank);
       setIsSubmittedGlobal(true);
-      setLeaderboardTab('global');
+      setLeaderboardTab("global");
+
+      // Post-Score Video Ad placement with 2-minute cooldown & frequency cap
+      if (canShowPostScoreVideoAd()) {
+        markPostScoreAdShown();
+        setVideoAdRewardType("interstitial");
+        setIsVideoAdOpen(true);
+      }
     } catch {
       setIsGlobalOffline(true);
     } finally {
@@ -802,10 +804,9 @@ export function FlappyTetrisCanvas() {
     }
   }, [t.leaderboardClearedToast]);
 
-  // Reset instruction views so guide can be seen for 2 games again
   const handleResetInstructions = useCallback(() => {
     try {
-      localStorage.setItem('blocky_flap_instruction_views', '0');
+      localStorage.setItem("blocky_flap_instruction_views", "0");
     } catch {
       // ignore
     }
@@ -815,31 +816,23 @@ export function FlappyTetrisCanvas() {
     setTimeout(() => setGeneralToast(null), 3500);
   }, [t.instructionsResetToast]);
 
-  // Language ref to keep rendering loop in sync without restarting
   const langRef = useRef<Language>(lang);
   useEffect(() => {
     langRef.current = lang;
   }, [lang]);
 
-  const selectLanguage = (newLang: Language) => {
+  const handleLanguageSelect = (newLang: Language) => {
     setLang(newLang);
     try {
-      localStorage.setItem('blocky_flap_lang', newLang);
+      localStorage.setItem("blocky_flap_lang", newLang);
     } catch {
       // ignore
     }
   };
 
-  const cycleLanguage = () => {
-    const langs: Language[] = ['en', 'tl', 'es', 'ja'];
-    const idx = langs.indexOf(lang);
-    const nextLang = langs[(idx + 1) % langs.length];
-    selectLanguage(nextLang);
-  };
-
-  // Game internal mutable state ref to avoid closure staleness in requestAnimationFrame
-  const engineRef = useRef({
-    gameState: 'START' as 'START' | 'PLAYING' | 'PAUSED' | 'GAMEOVER',
+  // Physics engine reference
+  const engineRef = useRef<GameEngineState>({
+    gameState: "START",
     score: 0,
     frames: 0,
     speed: 1.9,
@@ -850,13 +843,13 @@ export function FlappyTetrisCanvas() {
       vy: 0,
       gravity: 0.19,
       jump: -5.5,
-      shape: 'O' as TetrominoType,
+      shape: "O",
       rotation: 0,
       angle: 0,
     },
-    obstacles: [] as Obstacle[],
-    particles: [] as Particle[],
-    floatingTexts: [] as FloatingText[],
+    obstacles: [],
+    particles: [],
+    floatingTexts: [],
     screenShake: 0,
     morphGrace: 0,
     rotatesThisRun: 0,
@@ -878,79 +871,58 @@ export function FlappyTetrisCanvas() {
     whiteFlash: 0,
     displayedProgress: 0,
     highScoreFlashTriggered: false,
-    shieldPowerups: [] as Array<{
-      id: number;
-      x: number;
-      y: number;
-      baseY: number;
-      radius: number;
-      collected: boolean;
-    }>,
+    shieldPowerups: [],
     shieldActive: false,
     shieldTimer: 0,
     shieldMaxTimer: 750,
   });
 
-  // Keep sound state in sync
   const toggleSound = () => {
     const next = !isSoundOn;
     sound.setEnabled(next);
     setIsSoundOn(next);
   };
 
-  // Keep 8-bit BGM music state in sync
   const toggleMusic = () => {
     const next = !isMusicOn;
     sound.setMusicEnabled(next);
     setIsMusicOn(next);
   };
 
-  // Helper to spawn a new obstacle with dynamic difficulty scaling
-  const spawnObstacle = useCallback((xPos: number, tierScore: number) => {
+  // Spawn obstacles
+  const spawnObstacle = useCallback((xPos: number, scoreIndex: number) => {
     const eng = engineRef.current;
-    const lastObs = eng.obstacles[eng.obstacles.length - 1];
-    const prevGapY = lastObs ? (lastObs.baseGapY || lastObs.gapY) : 280;
-
-    // Smooth, reachable vertical gap transitions so every wall can be passed
+    const prevObs = eng.obstacles[eng.obstacles.length - 1];
+    const prevGapY = prevObs ? prevObs.baseGapY || prevObs.gapY : 280;
     let gapY: number;
-    if (tierScore < 4) {
-      const shift = (Math.random() - 0.5) * 70;
-      gapY = Math.floor(Math.max(220, Math.min(390, prevGapY + shift)));
+
+    if (scoreIndex < 4) {
+      const offset = (Math.random() - 0.5) * 70;
+      gapY = Math.floor(Math.max(220, Math.min(390, prevGapY + offset)));
     } else {
-      const shift = (Math.random() - 0.5) * 100;
-      gapY = Math.floor(Math.max(195, Math.min(425, prevGapY + shift)));
+      const offset = (Math.random() - 0.5) * 100;
+      gapY = Math.floor(Math.max(195, Math.min(425, prevGapY + offset)));
     }
 
-    // GUARANTEED SOLVABLE WALL CUTOUT:
-    // Always inspect the current player's block shape! The wall cutout shape must ALWAYS
-    // match the player's current shape so that at least one rotation angle (0°, 90°, 180°, 270°)
-    // of the player block is 100% guaranteed to match and pass through.
-    const wallShape: TetrominoType = eng.player.shape || 'O';
-    const targetRot = getRandomRotation(wallShape);
-    const gapHalfHeight = getGapHalfHeight(tierScore);
-    const spacing = getObstacleSpacing(tierScore);
+    const currentShape: TetrominoType = eng.player.shape || "O";
+    const targetRot = getRandomRotation(currentShape);
+    const gapHalfH = getGapHalfHeight(scoreIndex);
+    const spacing = getObstacleSpacing(scoreIndex);
 
-    // Incremental vertical movement speed & amplitude for Tetris wall obstacles based on player score
     let oscAmp = 0;
     let oscSpeed = 0;
     let oscPhase = 0;
-    if (tierScore >= 3) {
-      const oscChance = Math.min(1.0, 0.45 + tierScore * 0.018);
-      if (Math.random() < oscChance) {
-        oscAmp = Math.min(28, Math.floor(8 + Math.min(18, tierScore * 0.24) + Math.random() * 4));
-        oscSpeed = getWallVerticalSpeedForScore(tierScore);
+    if (scoreIndex >= 3) {
+      const movingWallChance = Math.min(1, 0.45 + scoreIndex * 0.018);
+      if (Math.random() < movingWallChance) {
+        oscAmp = Math.min(28, Math.floor(8 + Math.min(18, scoreIndex * 0.24) + Math.random() * 4));
+        oscSpeed = getWallVerticalSpeedForScore(scoreIndex);
         oscPhase = Math.random() * Math.PI * 2;
       }
     }
 
-    // Random chance (~28%) to spawn a floating Invincibility Shield power-up between obstacles
-    // Spawns only if player does not currently hold a shield and no active shield is floating ahead
-    if (
-      !eng.shieldActive &&
-      eng.shieldPowerups.length === 0 &&
-      tierScore >= 1 &&
-      Math.random() < 0.28
-    ) {
+    // In-game floating shield power-ups collected by flying
+    if (!eng.shieldActive && eng.shieldPowerups.length === 0 && scoreIndex >= 1 && Math.random() < 0.28) {
       const shieldX = xPos - spacing * 0.45;
       const shieldY = Math.floor(180 + Math.random() * 280);
       eng.shieldPowerups.push({
@@ -965,11 +937,11 @@ export function FlappyTetrisCanvas() {
 
     eng.obstacles.push({
       x: xPos,
-      width: 54, // 3 columns * 18px WALL_BRICK_SIZE
+      width: 54,
       gapY,
       baseGapY: gapY,
-      gapHalfHeight,
-      shape: wallShape,
+      gapHalfHeight: gapHalfH,
+      shape: currentShape,
       targetRotation: targetRot,
       passed: false,
       oscAmp,
@@ -978,89 +950,81 @@ export function FlappyTetrisCanvas() {
     });
   }, []);
 
-  // Jump action
-  const handleJump = useCallback(() => {
+  // Jump / Flap
+  const flap = useCallback(() => {
     const eng = engineRef.current;
-    if (eng.gameState !== 'PLAYING') return;
-
-    eng.player.vy = eng.player.jump;
-    // Forward flap surge so the Tetris bird visibly propels itself forward
-    eng.player.vx = 2.8;
-    eng.bgBirdScrollX += 4.5;
-    sound.playFlap();
+    if (eng.gameState === "PLAYING") {
+      eng.player.vy = eng.player.jump;
+      eng.player.vx = 2.8;
+      eng.bgBirdScrollX += 4.5;
+      sound.playFlap();
+    }
   }, []);
 
-  // Rotate action
-  const handleRotate = useCallback(() => {
+  // Rotate Tetromino Block
+  const rotateBlock = useCallback(() => {
     const eng = engineRef.current;
-    if (eng.gameState !== 'PLAYING') return;
-
+    if (eng.gameState !== "PLAYING") return;
     eng.player.rotation = (eng.player.rotation + 1) % 4;
     setActiveRot(eng.player.rotation);
     sound.playRotate();
-
-    // Track single run rotations for daily mission (10 rotations)
     eng.rotatesThisRun = (eng.rotatesThisRun || 0) + 1;
-    const rCount = eng.rotatesThisRun;
-    setMissionsState((prev) => {
-      const res = recordRunRotates(prev, rCount);
-      return res.next;
-    });
+    const count = eng.rotatesThisRun;
+    setMissionsState((prev) => recordRunRotates(prev, count).next);
 
-    const activeTheme = themeRef.current;
-    const piece = TETROMINOES[eng.player.shape];
+    const theme = themeRef.current;
+    const def = TETROMINOES[eng.player.shape as TetrominoType];
     for (let i = 0; i < 14; i++) {
-      const rad = (i / 14) * Math.PI * 2;
+      const ang = (i / 14) * Math.PI * 2;
       const spd = 2.2 + Math.random() * 1.5;
       eng.particles.push({
         x: eng.player.x,
         y: eng.player.y,
-        vx: Math.cos(rad) * spd,
-        vy: Math.sin(rad) * spd,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
         life: 0.8,
         decay: 0.045,
-        color: i % 2 === 0 ? piece.color : activeTheme.primaryGlow,
+        color: i % 2 === 0 ? def.color : theme.primaryGlow,
         size: 2.5 + Math.random() * 2.5,
-        type: 'spark',
+        type: "spark",
       });
     }
   }, []);
 
-  // Fast Fall / Soft Drop mechanics
-  const handleFastFallStart = useCallback(() => {
+  // Fast Fall controls
+  const fastFallStart = useCallback(() => {
     const eng = engineRef.current;
-    if (eng.gameState !== 'PLAYING') return;
-    if (!eng.isFastFalling) {
+    if (eng.gameState === "PLAYING" && !eng.isFastFalling) {
       eng.isFastFalling = true;
       setIsFastFalling(true);
       sound.playFastFall();
     }
   }, []);
 
-  const handleFastFallEnd = useCallback(() => {
+  const fastFallEnd = useCallback(() => {
     const eng = engineRef.current;
     eng.isFastFalling = false;
     setIsFastFalling(false);
   }, []);
 
-  // Pause / Resume handler
-  const handleTogglePause = useCallback(() => {
+  // Pause / Resume
+  const togglePause = useCallback(() => {
     const eng = engineRef.current;
-    if (eng.gameState === 'PLAYING') {
-      eng.gameState = 'PAUSED';
-      setGameState('PAUSED');
+    if (eng.gameState === "PLAYING") {
+      eng.gameState = "PAUSED";
+      setGameState("PAUSED");
       sound.playPause();
-    } else if (eng.gameState === 'PAUSED') {
-      eng.gameState = 'PLAYING';
-      setGameState('PLAYING');
+    } else if (eng.gameState === "PAUSED") {
+      eng.gameState = "PLAYING";
+      setGameState("PLAYING");
       sound.playResume();
     }
   }, []);
 
-  // Return to Home / Main Menu from Pause screen or Game Over screen
-  const handleGoHome = useCallback(() => {
+  // Return to main menu
+  const returnToStart = useCallback(() => {
     const eng = engineRef.current;
-    eng.gameState = 'START';
+    eng.gameState = "START";
     eng.isFastFalling = false;
     eng.shieldActive = false;
     eng.shieldTimer = 0;
@@ -1068,118 +1032,102 @@ export function FlappyTetrisCanvas() {
     setIsFastFalling(false);
     setIsShieldActive(false);
     setShieldRemainingPct(1);
-    setGameState('START');
+    setGameState("START");
   }, []);
 
-  // Trigger Game Over with Screen Shake, Sound, and Daily Leaderboard recording
+  // Game over trigger
   const triggerGameOver = useCallback(
-    (reasonKey: 'deathWall' | 'deathCeiling' | 'deathGround' | 'deathWrongRotation') => {
+    (reason: "deathWall" | "deathWrongRotation" | "deathCeiling" | "deathGround") => {
       const eng = engineRef.current;
-      eng.gameState = 'GAMEOVER';
+      eng.gameState = "GAMEOVER";
       sound.playGameOver();
-
       eng.screenShake = 24;
       setIsShaking(true);
       setTimeout(() => setIsShaking(false), 500);
 
-      const s = eng.score;
-      setFinalScore(s);
-      setDeathReasonKey(reasonKey);
+      const sc = eng.score;
+      setFinalScore(sc);
+      setDeathReason(reason);
 
-      // Submit to Local Daily Leaderboard
-      const dailyRes = submitDailyScore(s);
+      const dailyRes = submitDailyScore(sc);
       setDailyScores(dailyRes.scores);
       setTodayRank(dailyRes.rank);
 
-      // Track game played for daily mission (Play 3 games today) and score
-      setMissionsState((prev) => {
-        const resPlayed = recordGamePlayed(prev);
-        const resScore = recordRunScore(resPlayed.next, s);
-        return resScore.next;
-      });
+      setMissionsState((prev) => recordRunScore(recordGamePlayed(prev).next, sc).next);
 
-      // Check All-Time Record
       setHighScore((prev) => {
-        if (s > prev) {
+        if (sc > prev) {
           setIsNewHigh(true);
           try {
-            localStorage.setItem('blocky_flap_best', s.toString());
+            localStorage.setItem("blocky_flap_best", sc.toString());
           } catch {
             // ignore
           }
-          return s;
+          return sc;
         }
         setIsNewHigh(false);
         return prev;
       });
 
-      const activeTheme = themeRef.current;
-      const piece = TETROMINOES[eng.player.shape];
+      const theme = themeRef.current;
+      const def = TETROMINOES[eng.player.shape as TetrominoType];
       for (let i = 0; i < 35; i++) {
-        const rad = Math.random() * Math.PI * 2;
+        const ang = Math.random() * Math.PI * 2;
         const spd = 2 + Math.random() * 6;
         eng.particles.push({
           x: eng.player.x,
           y: eng.player.y,
-          vx: Math.cos(rad) * spd,
-          vy: Math.sin(rad) * spd,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
           life: 1,
           decay: 0.02 + Math.random() * 0.03,
-          color: Math.random() > 0.4 ? piece.color : activeTheme.sparkPalette[Math.floor(Math.random() * activeTheme.sparkPalette.length)],
+          color: Math.random() > 0.4 ? def.color : theme.sparkPalette[Math.floor(Math.random() * theme.sparkPalette.length)],
           size: 4 + Math.random() * 6,
-          type: 'block',
+          type: "block",
         });
       }
 
-      // Reset Combo Multiplier to 1x and clear guide timer
       eng.combo = 1;
       eng.comboFlash = 0;
       eng.isFastFalling = false;
       setIsFastFalling(false);
       setCurrentCombo(1);
+
       if (guideTimerRef.current) {
         clearTimeout(guideTimerRef.current);
         guideTimerRef.current = null;
       }
       setShowControlsGuide(false);
 
-      // Reset Global submission state and refresh global scores
       setIsSubmittedGlobal(false);
       setSubmittedRank(null);
       loadGlobalScores();
 
-      // Increment Death / Game Over counter (+1)
       gameOverCountRef.current += 1;
       const nextPlayCount = playCountRef.current + 1;
       playCountRef.current = nextPlayCount;
       setPlayCount(nextPlayCount);
       try {
-        localStorage.setItem('blocky_flap_game_over_count', nextPlayCount.toString());
+        localStorage.setItem("blocky_flap_game_over_count", nextPlayCount.toString());
       } catch {
         // ignore
       }
 
       setTimeout(() => {
-        setGameState('GAMEOVER');
+        setGameState("GAMEOVER");
       }, 400);
     },
     [loadGlobalScores]
   );
 
-  // Rewarded Video Ad Handlers using HilltopAds VAST 3.0
+  // Watch video ad for Revive (+1 Extra Life)
   const handleReviveWatchAd = useCallback(() => {
     if (hasRevivedThisRunRef.current) return;
-    setVideoAdRewardType('revive');
+    setVideoAdRewardType("revive");
     setIsVideoAdOpen(true);
   }, []);
 
-  const handleGetFreeShieldWatchAd = useCallback(() => {
-    if (hasFreeShieldNextGameRef.current) return;
-    setVideoAdRewardType('shield');
-    setIsVideoAdOpen(true);
-  }, []);
-
-  // Core Start Flight execution
+  // Core Start Flight execution (Starts cleanly with zero free shield)
   const executeStartFlight = useCallback(() => {
     const eng = engineRef.current;
     eng.score = 0;
@@ -1199,7 +1147,7 @@ export function FlappyTetrisCanvas() {
     eng.bgTunnelOffsetY = 0;
 
     const chosenShape = selectedShapeRef.current;
-    const startShape: TetrominoType = chosenShape === 'MORPH' ? 'O' : chosenShape;
+    const startShape: TetrominoType = chosenShape === "MORPH" ? "O" : chosenShape;
     eng.player.shape = startShape;
     eng.player.rotation = 0;
     eng.player.angle = 0;
@@ -1217,14 +1165,11 @@ export function FlappyTetrisCanvas() {
     eng.highScoreFlashTriggered = false;
     eng.shieldPowerups = [];
 
-    // Apply +1 Free Invincibility Shield if unlocked from Main Menu Rewarded Ad
-    const activateBonusShield = hasFreeShieldNextGameRef.current;
-    hasFreeShieldNextGameRef.current = false;
-    setHasFreeShieldNextGame(false);
+    // Zero Free Shield at game start
+    eng.shieldActive = false;
+    eng.shieldTimer = 0;
 
-    eng.shieldActive = activateBonusShield;
-    eng.shieldTimer = activateBonusShield ? 900 : 0;
-    eng.gameState = 'PLAYING';
+    eng.gameState = "PLAYING";
 
     // Reset per-game Revive state
     hasRevivedThisRunRef.current = false;
@@ -1234,8 +1179,8 @@ export function FlappyTetrisCanvas() {
     setCurrentCombo(1);
     setCurrentSpeed(1.95);
     setIsFastFalling(false);
-    setIsShieldActive(activateBonusShield);
-    setShieldRemainingPct(1);
+    setIsShieldActive(false);
+    setShieldRemainingPct(0);
     setActiveShape(startShape);
     setActiveRot(0);
     setIsNewHigh(false);
@@ -1246,13 +1191,13 @@ export function FlappyTetrisCanvas() {
     setIsSettingsOpen(false);
     setIsMissionsOpen(false);
     setIsLegalOpen(false);
-    setGameState('PLAYING');
+    setGameState("PLAYING");
 
-    // Show in-game instructional guide ONLY twice across runs
+    // Controls guide only twice across runs
     let currentViews = 0;
     try {
-      const raw = localStorage.getItem('blocky_flap_instruction_views');
-      currentViews = raw ? parseInt(raw, 10) || 0 : 0;
+      const v = localStorage.getItem("blocky_flap_instruction_views");
+      currentViews = (v && parseInt(v, 10)) || 0;
     } catch {
       currentViews = 0;
     }
@@ -1261,7 +1206,7 @@ export function FlappyTetrisCanvas() {
       setShowControlsGuide(true);
       const nextViews = currentViews + 1;
       try {
-        localStorage.setItem('blocky_flap_instruction_views', nextViews.toString());
+        localStorage.setItem("blocky_flap_instruction_views", nextViews.toString());
       } catch {
         // ignore
       }
@@ -1278,41 +1223,23 @@ export function FlappyTetrisCanvas() {
     spawnObstacle(400 + 100 + getObstacleSpacing(0), 1);
   }, [spawnObstacle]);
 
-  // Start / Restart game with Trigger 1 (Game Start) Vignette Ad & Cooldown
+  // Start / Restart game directly (No start vignette)
   const startGame = useCallback(() => {
-    if (canShowGameStartVignette()) {
-      pendingStartFlightRef.current = true;
-      setVignetteTrigger("GAME_START");
-      setIsVignetteOpen(true);
-      return;
-    }
-    incrementRunCount();
     executeStartFlight();
   }, [executeStartFlight]);
 
-  // Vignette Ad dismiss handler
-  const handleVignetteDismiss = useCallback(() => {
-    setIsVignetteOpen(false);
-    if (pendingStartFlightRef.current) {
-      pendingStartFlightRef.current = false;
-      incrementRunCount();
-      executeStartFlight();
-    }
-  }, [executeStartFlight]);
-
-  // Video ad reward granted handler (Revive, Shield, or Play Again)
+  // Video ad reward granted handler (Revive, Play Again, or Post-Score Interstitial)
   const handleRewardGranted = useCallback(() => {
-    if (videoAdRewardType === 'playAgain') {
+    if (videoAdRewardType === "playAgain") {
       setIsVideoAdOpen(false);
       startGame();
       return;
     }
 
-    if (videoAdRewardType === 'revive') {
+    if (videoAdRewardType === "revive") {
       const eng = engineRef.current;
       hasRevivedThisRunRef.current = true;
       setHasRevivedThisRun(true);
-
       // Revive player and continue current score (+1 Extra Life)
       eng.player.x = 96;
       eng.player.y = 260;
@@ -1322,10 +1249,9 @@ export function FlappyTetrisCanvas() {
       eng.isFastFalling = false;
       eng.morphGrace = 150;
       eng.shieldActive = true;
-      eng.shieldTimer = 300; // 5s protective shield on revive
+      eng.shieldTimer = 300;
       eng.screenShake = 0;
 
-      // Push nearby obstacles forward so the revived player has safe space
       for (const obs of eng.obstacles) {
         if (obs.x > eng.player.x - 90 && obs.x < eng.player.x + 220) {
           obs.x += 220;
@@ -1337,29 +1263,40 @@ export function FlappyTetrisCanvas() {
         y: eng.player.y - 30,
         text: TRANSLATIONS[langRef.current].revivedAlert,
         life: 1.4,
-        color: '#34d399',
+        color: "#34d399",
       });
 
-      eng.gameState = 'PLAYING';
+      eng.gameState = "PLAYING";
       setIsFastFalling(false);
       setIsShieldActive(true);
       setShieldRemainingPct(1);
-      setGameState('PLAYING');
+      setGameState("PLAYING");
       sound.playShieldPickup();
-      showToastMessage('Reward Claimed! +1 Extra Life', 'success', 3500);
-    } else {
-      // Free Shield reward for next game
-      hasFreeShieldNextGameRef.current = true;
-      setHasFreeShieldNextGame(true);
-      sound.playShieldPickup();
-      showToastMessage(TRANSLATIONS[langRef.current].freeShieldGrantedToast, 'success', 3500);
+      showToastMessage("Reward Claimed! +1 Extra Life", "success", 3500);
+    } else if (videoAdRewardType === "interstitial") {
+      // Seamlessly navigate back to main menu after post-score video ad
+      setIsVideoAdOpen(false);
+      setGameState("START");
     }
   }, [videoAdRewardType, showToastMessage, startGame]);
 
+
+  const handleJump = flap;
+  const handleRotate = rotateBlock;
+  const handleTogglePause = togglePause;
+  const handleFastFallStart = fastFallStart;
+  const handleFastFallEnd = fastFallEnd;
+  const handleGoHome = returnToStart;
+  const selectLanguage = handleLanguageSelect;
+  const deathReasonKey = deathReason === "deathWrongRotation" ? "deathWrongRotation" : deathReason === "deathCeiling" ? "deathCeiling" : deathReason === "deathGround" ? "deathGround" : "deathWall";
+
   const handleCloseVideoAd = useCallback(() => {
     setIsVideoAdOpen(false);
-    if (videoAdRewardType === 'playAgain') {
+    if (videoAdRewardType === "playAgain") {
       startGame();
+    } else if (videoAdRewardType === "interstitial") {
+      // Seamlessly navigate back to main menu when post-score video ad closes
+      setGameState("START");
     }
   }, [videoAdRewardType, startGame]);
 
