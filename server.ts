@@ -668,20 +668,31 @@ async function startServer() {
     }
   });
 
-  // GET Global Top 5 High Scores
-  app.get('/api/leaderboard', (req, res) => {
-    const list = getStoredLeaderboard()
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 5);
-    res.json({ success: true, leaderboard: list });
+  // CORS middleware for /api/leaderboard
+  app.use("/api/leaderboard", (req, res, next) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS, DELETE");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization");
+    if (req.method === "OPTIONS") {
+      return res.status(204).end();
+    }
+    next();
   });
 
-  // POST new High Score
-  app.post('/api/leaderboard', (req, res) => {
+  // GET Global Top 100 High Scores (Cloudflare D1 backend mirror)
+  app.get("/api/leaderboard", (req, res) => {
+    const list = getStoredLeaderboard()
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 100);
+    res.json({ success: true, count: list.length, leaderboard: list });
+  });
+
+  // POST new High Score to Global Top 100
+  app.post("/api/leaderboard", (req, res) => {
     try {
       const { name, score } = req.body;
-      const cleanName = (typeof name === 'string' ? name.trim().toUpperCase().slice(0, 3) : 'AAA') || 'AAA';
-      const cleanScore = typeof score === 'number' && !isNaN(score) && score >= 0 ? Math.floor(score) : 0;
+      const cleanName = (typeof name === "string" ? name.trim().toUpperCase().slice(0, 3) : "AAA") || "AAA";
+      const cleanScore = typeof score === "number" && !isNaN(score) && score >= 0 ? Math.floor(score) : 0;
 
       const current = getStoredLeaderboard();
       const newEntry: LeaderboardEntry = {
@@ -693,19 +704,20 @@ async function startServer() {
 
       current.push(newEntry);
       current.sort((a, b) => b.score - a.score);
-      const top5 = current.slice(0, 5);
-      saveLeaderboard(top5);
+      const top100 = current.slice(0, 100);
+      saveLeaderboard(top100);
 
-      const rankIndex = top5.findIndex((e) => e.id === newEntry.id);
+      const rankIndex = top100.findIndex((e) => e.id === newEntry.id);
       const rank = rankIndex !== -1 ? rankIndex + 1 : null;
 
       res.json({
         success: true,
         rank,
-        leaderboard: top5,
+        count: top100.length,
+        leaderboard: top100,
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Server error';
+      const msg = err instanceof Error ? err.message : "Server error";
       res.status(500).json({ success: false, error: msg });
     }
   });

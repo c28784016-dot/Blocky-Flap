@@ -11,21 +11,19 @@ export interface GlobalLeaderboardEntry {
   date?: string;
 }
 
+export const OFFICIAL_PAGES_ORIGIN = "https://blocky-flap.pages.dev";
+
 export function getLocalTodayDateString(): string {
   const d = new Date();
   const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 }
 
-const LOCAL_STORAGE_KEY = 'blocky_flap_daily_leaderboard';
-const GLOBAL_CACHE_KEY = 'blocky_flap_global_cache';
-const PLAYER_TAG_KEY = 'blocky_flap_player_tag';
-
-const MOCK_NAMES = new Set(['NEO', 'TET', 'FLP', 'BLK', 'ACE']);
-
-export const DEFAULT_GLOBAL_ENTRIES: GlobalLeaderboardEntry[] = [];
+const LOCAL_STORAGE_KEY = "blocky_flap_daily_leaderboard";
+const GLOBAL_CACHE_KEY = "blocky_flap_global_cache_v2";
+const PLAYER_TAG_KEY = "blocky_flap_player_tag";
 
 export function getLastPlayerTag(): string {
   try {
@@ -34,7 +32,7 @@ export function getLastPlayerTag(): string {
   } catch {
     // ignore
   }
-  return 'AAA';
+  return "AAA";
 }
 
 export function setLastPlayerTag(tag: string) {
@@ -61,7 +59,6 @@ export function getDailyLeaderboard(): DailyLeaderboardData {
   } catch {
     // ignore
   }
-
   // Reset or initialize for today
   const fresh: DailyLeaderboardData = { date: today, scores: [] };
   try {
@@ -95,7 +92,6 @@ export function submitDailyScore(score: number): ScoreSubmissionResult {
     date: getLocalTodayDateString(),
     scores: top3,
   };
-
   try {
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(updated));
   } catch {
@@ -109,7 +105,7 @@ export function submitDailyScore(score: number): ScoreSubmissionResult {
   };
 }
 
-// ================= GLOBAL REST API LEADERBOARD =================
+// ================= CLOUDFLARE D1 GLOBAL LEADERBOARD (TOP 100) =================
 
 export function getCachedGlobalLeaderboard(): GlobalLeaderboardEntry[] {
   try {
@@ -117,11 +113,7 @@ export function getCachedGlobalLeaderboard(): GlobalLeaderboardEntry[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        const cleaned = parsed.filter((e) => e && !MOCK_NAMES.has(e.name));
-        if (cleaned.length !== parsed.length) {
-          localStorage.setItem(GLOBAL_CACHE_KEY, JSON.stringify(cleaned));
-        }
-        return cleaned;
+        return parsed;
       }
     }
   } catch {
@@ -130,34 +122,53 @@ export function getCachedGlobalLeaderboard(): GlobalLeaderboardEntry[] {
   return [];
 }
 
+/**
+ * Returns primary & fallback endpoints for Cloudflare D1 Leaderboard
+ */
+function getLeaderboardCandidateUrls(): string[] {
+  const isPagesHost = typeof window !== "undefined" && window.location.hostname.includes("pages.dev");
+  if (isPagesHost) {
+    return ["/api/leaderboard", `${OFFICIAL_PAGES_ORIGIN}/api/leaderboard`];
+  }
+  return [`${OFFICIAL_PAGES_ORIGIN}/api/leaderboard`, "/api/leaderboard"];
+}
+
+/**
+ * Fetches Top 100 global high scores from Cloudflare D1 Backend
+ */
 export async function fetchGlobalLeaderboard(): Promise<{
   entries: GlobalLeaderboardEntry[];
   isOffline: boolean;
 }> {
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2500);
+  const candidates = getLeaderboardCandidateUrls();
 
-    const res = await fetch('/api/leaderboard', {
-      signal: controller.signal,
-      headers: { Accept: 'application/json' },
-    });
-    clearTimeout(timeoutId);
+  for (const url of candidates) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
 
-    if (res.ok) {
-      const data = await res.json();
-      if (data && Array.isArray(data.leaderboard)) {
-        const top5 = data.leaderboard.slice(0, 5);
-        try {
-          localStorage.setItem(GLOBAL_CACHE_KEY, JSON.stringify(top5));
-        } catch {
-          // ignore
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { Accept: "application/json" },
+        mode: "cors",
+      });
+      clearTimeout(timeoutId);
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data && Array.isArray(data.leaderboard)) {
+          const top100: GlobalLeaderboardEntry[] = data.leaderboard.slice(0, 100);
+          try {
+            localStorage.setItem(GLOBAL_CACHE_KEY, JSON.stringify(top100));
+          } catch {
+            // ignore
+          }
+          return { entries: top100, isOffline: false };
         }
-        return { entries: top5, isOffline: false };
       }
+    } catch {
+      // try next candidate
     }
-  } catch {
-    // fallback to cache or defaults
   }
 
   return {
@@ -166,6 +177,9 @@ export async function fetchGlobalLeaderboard(): Promise<{
   };
 }
 
+/**
+ * Submits high score to Cloudflare D1 Global Leaderboard
+ */
 export async function submitGlobalScore(
   name: string,
   score: number
@@ -175,67 +189,74 @@ export async function submitGlobalScore(
   entries: GlobalLeaderboardEntry[];
   isOffline: boolean;
 }> {
-  const cleanName = (name.trim().slice(0, 3).toUpperCase() || 'AAA');
+  const cleanName = (name.trim().slice(0, 3).toUpperCase() || "AAA");
   setLastPlayerTag(cleanName);
 
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
+  const candidates = getLeaderboardCandidateUrls();
 
-    const res = await fetch('/api/leaderboard', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ name: cleanName, score }),
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
+  for (const url of candidates) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
 
-    if (res.ok) {
-      const data = await res.json();
-      if (data && Array.isArray(data.leaderboard)) {
-        const top5 = data.leaderboard.slice(0, 5);
-        try {
-          localStorage.setItem(GLOBAL_CACHE_KEY, JSON.stringify(top5));
-        } catch {
-          // ignore
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ name: cleanName, score }),
+        signal: controller.signal,
+        mode: "cors",
+      });
+      clearTimeout(timeoutId);
+
+      if (res.ok) {
+        const data = await res.json();
+        if (data && Array.isArray(data.leaderboard)) {
+          const top100 = data.leaderboard.slice(0, 100);
+          try {
+            localStorage.setItem(GLOBAL_CACHE_KEY, JSON.stringify(top100));
+          } catch {
+            // ignore
+          }
+          return {
+            success: true,
+            rank: data.rank ?? null,
+            entries: top100,
+            isOffline: false,
+          };
         }
-        return {
-          success: true,
-          rank: data.rank ?? null,
-          entries: top5,
-          isOffline: false,
-        };
       }
+    } catch {
+      // try next candidate
     }
-  } catch {
-    // Network error / offline mode
   }
 
   // Offline fallback handling: update local cache
   const cached = [...getCachedGlobalLeaderboard()];
   const offlineEntry: GlobalLeaderboardEntry = {
-    id: 'off-' + Date.now(),
+    id: "off-" + Date.now(),
     name: cleanName,
     score,
     date: getLocalTodayDateString(),
   };
-
   cached.push(offlineEntry);
   cached.sort((a, b) => b.score - a.score);
-  const top5 = cached.slice(0, 5);
+  const top100 = cached.slice(0, 100);
   try {
-    localStorage.setItem(GLOBAL_CACHE_KEY, JSON.stringify(top5));
+    localStorage.setItem(GLOBAL_CACHE_KEY, JSON.stringify(top100));
   } catch {
     // ignore
   }
 
-  const rankIdx = top5.findIndex((e) => e.name === cleanName && e.score === score);
+  const rankIdx = top100.findIndex((e) => e.name === cleanName && e.score === score);
   const rank = rankIdx !== -1 ? rankIdx + 1 : null;
 
   return {
     success: true,
     rank,
-    entries: top5,
+    entries: top100,
     isOffline: true,
   };
 }
@@ -250,17 +271,23 @@ export async function clearGlobalLeaderboard(): Promise<GlobalLeaderboardEntry[]
     // ignore
   }
 
-  try {
-    const res = await fetch('/api/leaderboard/clear', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    if (res.ok) {
-      const data = await res.json();
-      return Array.isArray(data.leaderboard) ? data.leaderboard : [];
+  const candidates = getLeaderboardCandidateUrls();
+  for (const url of candidates) {
+    try {
+      const clearUrl = url.endsWith("/clear") ? url : `${url}/clear`;
+      const res = await fetch(clearUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        mode: "cors",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return Array.isArray(data.leaderboard) ? data.leaderboard : [];
+      }
+    } catch {
+      // try next
     }
-  } catch (e) {
-    console.error('Failed to clear global leaderboard on server:', e);
   }
+
   return [];
 }

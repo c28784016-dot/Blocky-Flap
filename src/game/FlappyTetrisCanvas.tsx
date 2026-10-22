@@ -51,6 +51,8 @@ import {
   MissionId,
 } from './missions';
 import { DailyMissionsModal } from './DailyMissionsModal';
+import { VignetteAdModal } from './VignetteAdModal';
+import { canShowGameStartVignette, incrementRunCount, VignetteTriggerReason } from './vignetteAd';
 import { DailyMissionsCard } from './DailyMissionsCard';
 import { LegalModal } from './LegalModal';
 import { RewardedAdVideoModal } from './RewardedAdVideoModal';
@@ -699,6 +701,10 @@ export function FlappyTetrisCanvas() {
   // Settings Modal state
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isLegalOpen, setIsLegalOpen] = useState<boolean>(false);
+  const [isVignetteOpen, setIsVignetteOpen] = useState<boolean>(false);
+  const [vignetteTrigger, setVignetteTrigger] = useState<VignetteTriggerReason>("GAME_START");
+  const [isTop100Expanded, setIsTop100Expanded] = useState<boolean>(false);
+  const pendingStartFlightRef = useRef<boolean>(false);
 
   // Daily Missions state
   const [missionsState, setMissionsState] = useState<DailyMissionsStorage>(() => loadDailyMissions());
@@ -1173,8 +1179,8 @@ export function FlappyTetrisCanvas() {
     setIsVideoAdOpen(true);
   }, []);
 
-  // Start / Restart game
-  const startGame = useCallback(() => {
+  // Core Start Flight execution
+  const executeStartFlight = useCallback(() => {
     const eng = engineRef.current;
     eng.score = 0;
     eng.frames = 0;
@@ -1271,6 +1277,28 @@ export function FlappyTetrisCanvas() {
     spawnObstacle(400 + 100, 0);
     spawnObstacle(400 + 100 + getObstacleSpacing(0), 1);
   }, [spawnObstacle]);
+
+  // Start / Restart game with Trigger 1 (Game Start) Vignette Ad & Cooldown
+  const startGame = useCallback(() => {
+    if (canShowGameStartVignette()) {
+      pendingStartFlightRef.current = true;
+      setVignetteTrigger("GAME_START");
+      setIsVignetteOpen(true);
+      return;
+    }
+    incrementRunCount();
+    executeStartFlight();
+  }, [executeStartFlight]);
+
+  // Vignette Ad dismiss handler
+  const handleVignetteDismiss = useCallback(() => {
+    setIsVignetteOpen(false);
+    if (pendingStartFlightRef.current) {
+      pendingStartFlightRef.current = false;
+      incrementRunCount();
+      executeStartFlight();
+    }
+  }, [executeStartFlight]);
 
   // Video ad reward granted handler (Revive, Shield, or Play Again)
   const handleRewardGranted = useCallback(() => {
@@ -3142,7 +3170,8 @@ export function FlappyTetrisCanvas() {
                     </div>
                   </div>
                 ) : (
-                  globalEntries.slice(0, 5).map((entry, idx) => {
+                  <>
+                    {(isTop100Expanded ? globalEntries.slice(0, 100) : globalEntries.slice(0, 5)).map((entry, idx) => {
                     const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
                     const displayName = entry.name || entry.tag || 'AAA';
                     return (
@@ -3158,6 +3187,18 @@ export function FlappyTetrisCanvas() {
                       </div>
                     );
                   })
+                    }
+                    {globalEntries.length > 5 && (
+                      <button
+                        type="button"
+                        onClick={() => setIsTop100Expanded((prev) => !prev)}
+                        className="w-full mt-1.5 py-1 px-2.5 rounded-lg bg-slate-950/80 border border-slate-800 hover:border-cyan-500/50 text-[10px] text-cyan-300 font-mono font-bold flex items-center justify-between transition cursor-pointer"
+                      >
+                        <span>{isTop100Expanded ? "▲ Hide Top 100" : `▼ View Top 100 (${globalEntries.length})`}</span>
+                        <span className="text-[9px] text-slate-500">Cloudflare D1</span>
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             )}
