@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from "react";
 
 interface LoadingScreenProps {
   onLoaded: () => void;
@@ -7,7 +7,7 @@ interface LoadingScreenProps {
 
 export const LoadingScreen: React.FC<LoadingScreenProps> = ({
   onLoaded,
-  minDurationMs = 1800,
+  minDurationMs = 1500,
 }) => {
   const [progress, setProgress] = useState<number>(0);
   const [isFadingOut, setIsFadingOut] = useState<boolean>(false);
@@ -18,10 +18,7 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
 
     const timer = setInterval(() => {
       const elapsed = performance.now() - startTime;
-      // Ease out progress calculation
       const rawPct = Math.min(100, (elapsed / minDurationMs) * 100);
-      
-      // Non-linear easing for natural retro loading feel
       const easedPct = Math.min(100, Math.floor(rawPct));
       setProgress(easedPct);
 
@@ -44,7 +41,7 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
   return (
     <div
       className={`fixed inset-0 w-full h-full min-h-screen h-[100dvh] bg-[#090c15] z-[99999] flex flex-col items-center justify-center select-none overflow-hidden transition-opacity duration-300 ${
-        isFadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        isFadingOut ? "opacity-0 pointer-events-none" : "opacity-100"
       }`}
     >
       {/* Background Cyber Ambient Glow & Scanline Grid */}
@@ -53,41 +50,28 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
         className="absolute inset-0 pointer-events-none opacity-20"
         style={{
           backgroundImage:
-            'linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)',
-          backgroundSize: '24px 24px',
+            "linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)",
+          backgroundSize: "24px 24px",
         }}
       />
 
       <div className="relative z-10 flex flex-col items-center px-6 max-w-sm w-full">
-        {/* 1. LOGO WITH NO WHITE BACKGROUND & NEON PULSE */}
-        <div className="relative flex items-center justify-center mb-8 sm:mb-10">
-          {/* Subtle radial neon glow aura behind the logo */}
-          <div className="absolute -inset-4 bg-gradient-to-r from-cyan-500/25 via-teal-400/20 to-purple-500/25 rounded-[36%] blur-2xl animate-pulse" />
-
-          {/* Logo container with rounded squircle inner crop and transparent background to eliminate any white borders */}
+        {/* Retro Neon Typography Header (No Big Image Icon to prevent duplicate icon on APK start) */}
+        <div className="relative mb-7 text-center">
           <div
-            className="relative w-44 h-44 sm:w-52 sm:h-52 rounded-[28%] overflow-hidden flex items-center justify-center animate-pulse-scale"
+            className="text-3xl sm:text-4xl font-black tracking-widest uppercase font-mono text-cyan-300 animate-pulse"
             style={{
-              background: 'transparent',
-              filter: 'drop-shadow(0 0 18px #00f0ff) drop-shadow(0 0 35px rgba(0, 240, 255, 0.55))',
+              textShadow: "0 0 16px rgba(0, 240, 255, 0.8), 0 0 32px rgba(0, 240, 255, 0.4)",
             }}
           >
-            <img
-              src="./blocky-flap-logo.png"
-              alt="Blocky Flap Logo"
-              className="w-full h-full object-cover select-none pointer-events-none rounded-[28%]"
-              style={{
-                background: 'transparent',
-              }}
-              onError={(e) => {
-                // Fallback to clean logo
-                (e.currentTarget as HTMLImageElement).src = '/favicon.png';
-              }}
-            />
+            BLOCKY FLAP
+          </div>
+          <div className="text-[10px] sm:text-xs font-mono font-bold text-cyan-400/80 tracking-widest uppercase mt-1.5">
+            NEON ARCADE
           </div>
         </div>
 
-        {/* 2. THIN NEON PROGRESS BAR (Cyan to Neon Green) */}
+        {/* Thin Neon Progress Bar (Cyan to Neon Green) */}
         <div className="w-full max-w-[260px] sm:max-w-[280px] space-y-2">
           {/* Outer bar frame */}
           <div className="w-full h-2 sm:h-2.5 bg-slate-950/90 rounded-full border border-cyan-500/40 p-0.5 shadow-[0_0_12px_rgba(6,182,212,0.3)] overflow-hidden">
@@ -105,12 +89,12 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
           </div>
         </div>
 
-        {/* 3. RETRO TEXT "LOADING BLOCKY FLAP..." */}
+        {/* Retro Status Text */}
         <div className="mt-4 sm:mt-5 text-center">
           <p
             className="text-xs sm:text-sm font-black tracking-[0.25em] text-cyan-200 uppercase font-mono animate-pulse"
             style={{
-              textShadow: '0 0 10px rgba(0, 240, 255, 0.75), 0 0 20px rgba(0, 240, 255, 0.4)',
+              textShadow: "0 0 10px rgba(0, 240, 255, 0.75), 0 0 20px rgba(0, 240, 255, 0.4)",
             }}
           >
             LOADING BLOCKY FLAP...
