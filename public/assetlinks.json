@@ -1,12 +1,13 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
-      "package_name": "app.vercel.blocky_flap.twa",
+      "package_name": "dev.pages.blocky_flap.twa",
       "sha256_cert_fingerprints": [
-        "30:75:44:BF:2E:3A:21:3A:D1:70:A9:B2:3E:A5:CD:37:17:B9:F3:E5:2F:01:26:9E:AA:A3:58:F6:30:3F:0F:3B",
-        "DE:44:C4:19:B7:48:64:6E:D7:6D:AF:F0:60:D4:5C:4E:1E:D9:F5:80:19:54:FA:EF:7E:88:88:AF:72:B9:2A:0A"
+        "04:04:46:3C:4D:D8:1E:3C:4B:55:72:DB:E4:72:1B:FE:75:FA:C2:C2:BA:62:AE:7F:BC:FF:1D:D3:67:2F:8C:80"
       ]
     }
   }
