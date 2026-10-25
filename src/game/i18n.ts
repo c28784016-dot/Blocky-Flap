@@ -56,6 +56,7 @@ export interface Translations {
   settingsBgHeader: string;
   videoBgToggle: string;
   videoBgDesc: string;
+  bgFloatingTetris3D: string;
   bgCyberMatrix: string;
   bgTechBlueprint: string;
   bgSunset80s: string;
@@ -225,6 +226,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     settingsBgHeader: 'BACKGROUND THEME',
     videoBgToggle: 'Video Background Mode',
     videoBgDesc: 'Play high-FPS seamless looping MP4 video behind canvas',
+    bgFloatingTetris3D: 'Floating Tetris 3D',
     bgCyberMatrix: 'Cyber Matrix',
     bgTechBlueprint: 'Tech Blueprint',
     bgSunset80s: 'Sunset 80s',
@@ -385,6 +387,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     settingsBgHeader: 'TEMA NG BACKGROUND',
     videoBgToggle: 'Video Background Mode',
     videoBgDesc: 'Mag-play ng tuloy-tuloy na looping MP4 video sa likod ng pader',
+    bgFloatingTetris3D: 'Lumulutang na Tetris 3D',
     bgCyberMatrix: 'Cyber Matrix',
     bgTechBlueprint: 'Tech Blueprint',
     bgSunset80s: 'Sunset 80s',
@@ -545,6 +548,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     settingsBgHeader: 'TEMA DE FONDO',
     videoBgToggle: 'Fondo de Video en Bucle',
     videoBgDesc: 'Reproducir video MP4 en bucle continuo detrás del juego',
+    bgFloatingTetris3D: 'Tetris Flotante 3D',
     bgCyberMatrix: 'Matriz Cyber',
     bgTechBlueprint: 'Plano Técnico',
     bgSunset80s: 'Atardecer 80s',
@@ -705,6 +709,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     settingsBgHeader: '背景テーマ',
     videoBgToggle: '動画背景モード',
     videoBgDesc: 'キャンバスの背後で高FPSのMP4動画をループ再生',
+    bgFloatingTetris3D: '浮遊テトリス 3D',
     bgCyberMatrix: 'サイバーマトリックス',
     bgTechBlueprint: 'テックブループリント',
     bgSunset80s: 'サンセット80s',

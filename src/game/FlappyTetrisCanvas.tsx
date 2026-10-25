@@ -423,27 +423,25 @@ export function FlappyTetrisCanvas() {
   const [bgTheme, setBgTheme] = useState<BackgroundThemeId>(() => {
     try {
       const saved = localStorage.getItem("blocky_flap_bg_theme");
-      if (saved === "tech_blueprint" || saved === "sunset_80s" || saved === "cyber_city" || saved === "cyber_tunnel_3d" || saved === "neon_highway_3d" || saved === "cyber_matrix") {
+      if (
+        saved === "floating_tetris_3d" ||
+        saved === "deep_cosmos" ||
+        saved === "tech_blueprint" ||
+        saved === "sunset_80s" ||
+        saved === "cyber_city" ||
+        saved === "cyber_tunnel_3d" ||
+        saved === "neon_highway_3d" ||
+        saved === "cyber_matrix"
+      ) {
         return saved as BackgroundThemeId;
       }
-      return "deep_cosmos";
+      return "floating_tetris_3d";
     } catch {
-      return "deep_cosmos";
+      return "floating_tetris_3d";
     }
   });
   const bgThemeId = bgTheme;
   const setBgThemeId = setBgTheme;
-  const unusedBgTheme = useState<BackgroundThemeId>(() => {
-    try {
-      const saved = localStorage.getItem("blocky_flap_bg_theme");
-      if (saved === "tech_blueprint" || saved === "sunset_80s" || saved === "cyber_city" || saved === "cyber_tunnel_3d" || saved === "neon_highway_3d" || saved === "cyber_matrix") {
-        return saved;
-      }
-      return "deep_cosmos";
-    } catch {
-      return "deep_cosmos";
-    }
-  });
   const bgThemeRef = useRef<BackgroundThemeId>(bgThemeId);
   useEffect(() => {
     bgThemeRef.current = bgThemeId;
@@ -2476,7 +2474,9 @@ export function FlappyTetrisCanvas() {
   ]);
 
   const bgWrapperGradient =
-    bgTheme === 'arcade'
+    bgTheme === 'floating_tetris_3d'
+      ? 'from-[#0d152b] via-[#080e1e] to-[#03060f]'
+      : bgTheme === 'arcade'
       ? 'from-[#140624] via-[#090316] to-[#030109]'
       : bgTheme === 'minimal'
       ? 'from-[#070e1e] via-[#040712] to-[#010208]'

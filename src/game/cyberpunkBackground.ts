@@ -1,6 +1,7 @@
 import { NeonTheme } from './themes';
 
 export type BackgroundThemeId =
+  | 'floating_tetris_3d'
   | 'cyber_matrix'
   | 'tech_blueprint'
   | 'sunset_80s'
@@ -20,6 +21,7 @@ export type BackgroundThemeId =
 export interface BackgroundThemeOption {
   id: BackgroundThemeId;
   nameKey:
+    | 'bgFloatingTetris3D'
     | 'bgCyberMatrix'
     | 'bgTechBlueprint'
     | 'bgSunset80s'
@@ -35,6 +37,14 @@ export interface BackgroundThemeOption {
 }
 
 export const BACKGROUND_THEME_OPTIONS: BackgroundThemeOption[] = [
+  {
+    id: 'floating_tetris_3d',
+    nameKey: 'bgFloatingTetris3D',
+    badge: '3D TETRIS',
+    icon: '🧊',
+    desc: 'Solid 3D floating Tetris blocks in deep space (No neon lines)',
+    previewGradient: 'from-[#0c1326] via-[#080d1c] to-[#04060e]',
+  },
   {
     id: 'cyber_matrix',
     nameKey: 'bgCyberMatrix',
@@ -1441,38 +1451,9 @@ function renderSunset80sBackground(
   }
   ctx.restore();
 
-  // 5. Floating Retro Wireframe Tetrominoes (Neon pink, amber, purple)
-  // Scrolling horizontally with obstacle progression (wallScroll)
+  // 5. Glowing Retro Star Bokeh / Synthwave Embers (No floating Tetris blocks)
   const loopWidth = 460;
   const wallScroll = (eng.bgScrollFar || 0) * 0.38;
-  const retroTetros: Array<{
-    shape: TetrominoShape;
-    color: string;
-    baseX: number;
-    baseY: number;
-    size: number;
-    rot: number;
-  }> = [
-    { shape: 'T', color: '#f43f5e', baseX: 70, baseY: 130, size: 13, rot: -0.1 },
-    { shape: 'O', color: '#fb923c', baseX: 330, baseY: 180, size: 14, rot: 0.1 },
-    { shape: 'S', color: '#c084fc', baseX: 100, baseY: 360, size: 13, rot: -0.2 },
-    { shape: 'L', color: '#fb923c', baseX: 320, baseY: 420, size: 13, rot: 0.15 },
-    { shape: 'Z', color: '#f43f5e', baseX: 60, baseY: 520, size: 13, rot: -0.1 },
-    { shape: 'I', color: '#c084fc', baseX: 280, baseY: 560, size: 12, rot: 0.2 },
-  ];
-
-  ctx.save();
-  for (let i = 0; i < retroTetros.length; i++) {
-    const t = retroTetros[i];
-    const x = ((t.baseX - wallScroll) % loopWidth + loopWidth) % loopWidth - 30;
-    const y = t.baseY + Math.sin(frames * 0.025 + i * 1.3) * 4 + verticalOffset * 0.22;
-    if (x > -40 && x < width + 40 && y > -40 && y < height + 40) {
-      drawStaticHollowTetromino(ctx, x, y, t.shape, t.size, t.color, t.rot, 0.70);
-    }
-  }
-  ctx.restore();
-
-  // 6. Glowing Retro Star Bokeh / Synthwave Embers
   const embers = [
     { baseX: 160, baseY: 90, col: '#fef08a', sz: 3 },
     { baseX: 360, baseY: 120, col: '#fb923c', sz: 3.5 },
@@ -2121,8 +2102,6 @@ function renderNeonHighway3DBackground(
   verticalOffset: number,
   _hasImage = false
 ) {
-  const frames = eng.frames || 0;
-
   // 1. Cosmic Twilight Sky Gradient
   const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
   skyGrad.addColorStop(0, '#110324');    // Cosmic twilight deep violet
@@ -2227,25 +2206,13 @@ function renderNeonHighway3DBackground(
   ctx.rect(0, horizonY, width, height - horizonY - 20);
   ctx.clip();
 
-  // Radiating 3D perspective road lines from center vanishing point
+  // Radiating 3D perspective road lines from center vanishing point (uniform magenta grid, no blue or yellow neon lines)
   const cx = width / 2;
   const numLanes = 16;
-  ctx.lineWidth = 1.0;
+  ctx.strokeStyle = 'rgba(244, 63, 94, 0.28)';
+  ctx.lineWidth = 0.9;
   for (let l = 0; l <= numLanes; l++) {
     const targetX = (width / numLanes) * l;
-    const isCenterLane = l === numLanes / 2;
-
-    if (isCenterLane) {
-      ctx.strokeStyle = '#facc15'; // Glowing yellow highway divider
-      ctx.lineWidth = 1.5;
-    } else if (l === numLanes / 2 - 2 || l === numLanes / 2 + 2) {
-      ctx.strokeStyle = '#00f0ff'; // Neon cyan lane lines
-      ctx.lineWidth = 1.2;
-    } else {
-      ctx.strokeStyle = 'rgba(244, 63, 94, 0.28)'; // Magenta grid lines
-      ctx.lineWidth = 0.9;
-    }
-
     ctx.beginPath();
     ctx.moveTo(cx, horizonY);
     ctx.lineTo(targetX + (targetX - cx) * 2.5, height);
@@ -2267,24 +2234,6 @@ function renderNeonHighway3DBackground(
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(width, y);
-    ctx.stroke();
-  }
-
-  // Animated center dashed divider line streaming toward the player
-  const dashSpeed = (frames * 3.0 + highwaySpeed * 2.0) % 40;
-  ctx.strokeStyle = '#ffffff';
-  ctx.shadowColor = '#facc15';
-  ctx.shadowBlur = 8;
-  for (let d = 0; d < 6; d++) {
-    const t1 = Math.pow(((d * 7 + dashSpeed) % 40) / 40, 2.3);
-    const t2 = Math.min(1, t1 + 0.05);
-    const y1 = horizonY + t1 * (height - horizonY - 20);
-    const y2 = horizonY + t2 * (height - horizonY - 20);
-    ctx.globalAlpha = t1 * 0.9;
-    ctx.lineWidth = 1.0 + t1 * 3.0;
-    ctx.beginPath();
-    ctx.moveTo(cx, y1);
-    ctx.lineTo(cx, y2);
     ctx.stroke();
   }
   ctx.restore();
@@ -2707,6 +2656,441 @@ function renderTetrisMatrix3DBackground(
 }
 
 // ============================================================================
+// 7. THEME: FLOATING TETRIS 3D (Pure Volumetric 3D Floating Blocks — NO NEON LINES)
+// Solid matte-satin 3D extruded Tetrominoes floating in three parallax depth
+// planes with soft directional studio lighting & shadows. Zero grid lines,
+// zero wireframes, zero laser streaks.
+// ============================================================================
+
+interface Studio3DBlockMaterial {
+  front: string;
+  inner: string;
+  sideLit: string;
+  sideMid: string;
+  sideDark: string;
+}
+
+const STUDIO_3D_MATERIALS: Record<TetrominoShape, Studio3DBlockMaterial> = {
+  I: {
+    front: '#1e6b8c',
+    inner: '#247ba0',
+    sideLit: '#2c8ab0',
+    sideMid: '#144d66',
+    sideDark: '#0b2d3d',
+  },
+  O: {
+    front: '#b5841b',
+    inner: '#c79222',
+    sideLit: '#d6a12e',
+    sideMid: '#825d10',
+    sideDark: '#4d3608',
+  },
+  T: {
+    front: '#63399c',
+    inner: '#7143b0',
+    sideLit: '#8252c4',
+    sideMid: '#452570',
+    sideDark: '#281442',
+  },
+  L: {
+    front: '#b8531c',
+    inner: '#cc5e22',
+    sideLit: '#db6e30',
+    sideMid: '#823810',
+    sideDark: '#4d1f07',
+  },
+  J: {
+    front: '#245299',
+    inner: '#2b5fad',
+    sideLit: '#386fc2',
+    sideMid: '#18386b',
+    sideDark: '#0d2040',
+  },
+  S: {
+    front: '#1b7a58',
+    inner: '#218c66',
+    sideLit: '#2ba177',
+    sideMid: '#11523a',
+    sideDark: '#092e20',
+  },
+  Z: {
+    front: '#a32944',
+    inner: '#b8304e',
+    sideLit: '#c93c5b',
+    sideMid: '#70192d',
+    sideDark: '#420d19',
+  },
+};
+
+interface Floating3DTetrominoSpec {
+  shape: TetrominoShape;
+  baseX: number;
+  baseY: number;
+  cellSize: number;
+  depth: number;
+  baseRot: number;
+  rotSpeed: number;
+  bobAmp: number;
+  bobSpeed: number;
+  phase: number;
+  layer: 0 | 1 | 2; // 0 = far, 1 = mid, 2 = near-mid
+}
+
+const FLOATING_3D_TETRIS_FIELD: Floating3DTetrominoSpec[] = [
+  // Layer 0: Far 3D background depth (small, slow parallax, misty)
+  { shape: 'T', baseX: 45, baseY: 88, cellSize: 11, depth: 6.5, baseRot: 0.35, rotSpeed: 0.0022, bobAmp: 6, bobSpeed: 0.016, phase: 0.4, layer: 0 },
+  { shape: 'I', baseX: 165, baseY: 165, cellSize: 10.5, depth: 6, baseRot: -0.45, rotSpeed: -0.0018, bobAmp: 5, bobSpeed: 0.014, phase: 1.7, layer: 0 },
+  { shape: 'L', baseX: 295, baseY: 75, cellSize: 11.5, depth: 6.5, baseRot: 0.85, rotSpeed: 0.0025, bobAmp: 6, bobSpeed: 0.015, phase: 2.9, layer: 0 },
+  { shape: 'Z', baseX: 425, baseY: 195, cellSize: 11, depth: 6.5, baseRot: -0.25, rotSpeed: 0.0020, bobAmp: 5.5, bobSpeed: 0.017, phase: 4.1, layer: 0 },
+  { shape: 'O', baseX: 95, baseY: 395, cellSize: 11.5, depth: 6.5, baseRot: 0.20, rotSpeed: -0.0021, bobAmp: 6, bobSpeed: 0.015, phase: 5.2, layer: 0 },
+  { shape: 'S', baseX: 255, baseY: 475, cellSize: 11, depth: 6, baseRot: 1.05, rotSpeed: 0.0019, bobAmp: 5, bobSpeed: 0.016, phase: 3.4, layer: 0 },
+  { shape: 'J', baseX: 485, baseY: 430, cellSize: 11.5, depth: 6.5, baseRot: -0.70, rotSpeed: -0.0023, bobAmp: 6, bobSpeed: 0.014, phase: 0.9, layer: 0 },
+
+  // Layer 1: Mid 3D depth (medium sculpted blocks, balanced parallax)
+  { shape: 'L', baseX: 85, baseY: 235, cellSize: 15.5, depth: 10, baseRot: -0.35, rotSpeed: 0.0031, bobAmp: 8.5, bobSpeed: 0.020, phase: 1.1, layer: 1 },
+  { shape: 'T', baseX: 225, baseY: 295, cellSize: 16, depth: 10.5, baseRot: 0.55, rotSpeed: -0.0028, bobAmp: 9, bobSpeed: 0.019, phase: 2.4, layer: 1 },
+  { shape: 'S', baseX: 365, baseY: 135, cellSize: 15.5, depth: 10, baseRot: 0.25, rotSpeed: 0.0026, bobAmp: 8, bobSpeed: 0.021, phase: 3.8, layer: 1 },
+  { shape: 'J', baseX: 505, baseY: 310, cellSize: 16, depth: 10.5, baseRot: -0.60, rotSpeed: -0.0030, bobAmp: 8.5, bobSpeed: 0.018, phase: 4.7, layer: 1 },
+  { shape: 'O', baseX: 155, baseY: 545, cellSize: 16.5, depth: 10.5, baseRot: 0.40, rotSpeed: 0.0024, bobAmp: 7.5, bobSpeed: 0.020, phase: 0.6, layer: 1 },
+  { shape: 'Z', baseX: 335, baseY: 385, cellSize: 15.5, depth: 10, baseRot: -0.80, rotSpeed: 0.0029, bobAmp: 8.5, bobSpeed: 0.022, phase: 5.8, layer: 1 },
+  { shape: 'I', baseX: 455, baseY: 545, cellSize: 15, depth: 9.5, baseRot: 0.30, rotSpeed: -0.0025, bobAmp: 8, bobSpeed: 0.019, phase: 2.0, layer: 1 },
+
+  // Layer 2: Near-Mid Hero 3D sculptural blocks (rich 3D bevels & extruded depth)
+  { shape: 'T', baseX: 30, baseY: 120, cellSize: 21, depth: 14, baseRot: -0.28, rotSpeed: 0.0034, bobAmp: 11, bobSpeed: 0.023, phase: 0.3, layer: 2 },
+  { shape: 'J', baseX: 195, baseY: 72, cellSize: 20, depth: 13.5, baseRot: 0.68, rotSpeed: -0.0032, bobAmp: 10, bobSpeed: 0.022, phase: 2.1, layer: 2 },
+  { shape: 'L', baseX: 410, baseY: 255, cellSize: 21.5, depth: 14.5, baseRot: 0.42, rotSpeed: 0.0030, bobAmp: 11.5, bobSpeed: 0.024, phase: 3.5, layer: 2 },
+  { shape: 'S', baseX: 60, baseY: 485, cellSize: 21, depth: 14, baseRot: -0.52, rotSpeed: -0.0035, bobAmp: 10.5, bobSpeed: 0.021, phase: 4.9, layer: 2 },
+  { shape: 'Z', baseX: 290, baseY: 565, cellSize: 20.5, depth: 13.5, baseRot: 0.22, rotSpeed: 0.0028, bobAmp: 10, bobSpeed: 0.023, phase: 1.5, layer: 2 },
+];
+
+/**
+ * Draws a solid, matte-satin sculpted 3D Tetromino with true Painter's-algorithm
+ * hidden-surface ordering, perspective side extrusion, directional studio shading,
+ * and soft ambient shadow — strictly ZERO neon lines or wireframes.
+ */
+function drawSculpted3DTetromino(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  shapeKey: TetrominoShape,
+  cellSize: number,
+  depth: number,
+  theta: number,
+  alpha: number,
+  screenCenterX: number,
+  screenCenterY: number
+) {
+  const shape = SHAPES[shapeKey];
+  const mat = STUDIO_3D_MATERIALS[shapeKey];
+  if (!shape || !mat) return;
+
+  let minX = 4, maxX = 0, minY = 4, maxY = 0;
+  for (const [gx, gy] of shape.cells) {
+    if (gx < minX) minX = gx;
+    if (gx > maxX) maxX = gx;
+    if (gy < minY) minY = gy;
+    if (gy > maxY) maxY = gy;
+  }
+  const midGridX = (minX + maxX) * 0.5;
+  const midGridY = (minY + maxY) * 0.5;
+
+  const cosT = Math.cos(theta);
+  const sinT = Math.sin(theta);
+
+  // Subtle spatial perspective + oblique studio 3D extrusion vector (pointing down-right into depth)
+  const extX = depth * 0.66 + (cx - screenCenterX) * 0.022;
+  const extY = depth * 0.78 + (cy - screenCenterY) * 0.018;
+
+  // Studio key-light direction coming from upper-left
+  const lightX = -0.62;
+  const lightY = -0.78;
+
+  const half = (cellSize - 0.7) * 0.5;
+  const ux = cosT * half;
+  const uy = sinT * half;
+  const vx = -sinT * half;
+  const vy = cosT * half;
+
+  const inHalf = half * 0.66;
+  const iux = cosT * inHalf;
+  const iuy = sinT * inHalf;
+  const ivx = -sinT * inHalf;
+  const ivy = cosT * inHalf;
+
+  // Outward 2D normals of the 4 rotated cube edges (Top, Right, Bottom, Left)
+  const normals = [
+    { nx: sinT, ny: -cosT },
+    { nx: cosT, ny: sinT },
+    { nx: -sinT, ny: cosT },
+    { nx: -cosT, ny: -sinT },
+  ];
+
+  // Transform cells and sort ascending along extrusion vector for exact Painter's order
+  const transformedCells = shape.cells.map(([gx, gy]) => {
+    const lx = (gx - midGridX) * cellSize;
+    const ly = (gy - midGridY) * cellSize;
+    const scx = cx + lx * cosT - ly * sinT;
+    const scy = cy + lx * sinT + ly * cosT;
+    return {
+      scx,
+      scy,
+      order: scx * extX + scy * extY,
+    };
+  });
+  transformedCells.sort((a, b) => a.order - b.order);
+
+  ctx.save();
+
+  // 1. Soft Ambient 3D Drop Shadow behind the floating piece (No neon colors)
+  ctx.fillStyle = 'rgba(2, 4, 12, 0.38)';
+  ctx.globalAlpha = alpha;
+  const shOffX = extX * 1.28;
+  const shOffY = extY * 1.28;
+  for (const cell of transformedCells) {
+    const sx = cell.scx + shOffX;
+    const sy = cell.scy + shOffY;
+    ctx.beginPath();
+    ctx.moveTo(sx - ux - vx, sy - uy - vy);
+    ctx.lineTo(sx + ux - vx, sy + uy - vy);
+    ctx.lineTo(sx + ux + vx, sy + uy + vy);
+    ctx.lineTo(sx - ux + vx, sy - uy + vy);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // 2. Render each 3D unit cube in exact back-to-front Painter's order
+  for (const cell of transformedCells) {
+    const { scx, scy } = cell;
+    const corners = [
+      { x: scx - ux - vx, y: scy - uy - vy }, // P0: top-left
+      { x: scx + ux - vx, y: scy + uy - vy }, // P1: top-right
+      { x: scx + ux + vx, y: scy + uy + vy }, // P2: bottom-right
+      { x: scx - ux + vx, y: scy - uy + vy }, // P3: bottom-left
+    ];
+
+    // 2A. Visible 3D Extruded Side Faces
+    for (let e = 0; e < 4; e++) {
+      const n = normals[e];
+      const vis = n.nx * extX + n.ny * extY;
+      if (vis <= 0.01) continue;
+
+      const pA = corners[e];
+      const pB = corners[(e + 1) % 4];
+      const lightDot = n.nx * lightX + n.ny * lightY;
+
+      ctx.fillStyle = lightDot > 0.15 ? mat.sideLit : lightDot > -0.35 ? mat.sideMid : mat.sideDark;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.moveTo(pA.x, pA.y);
+      ctx.lineTo(pB.x, pB.y);
+      ctx.lineTo(pB.x + extX, pB.y + extY);
+      ctx.lineTo(pA.x + extX, pA.y + extY);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 2B. Solid Matte-Satin Front Face
+    ctx.fillStyle = mat.front;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.moveTo(corners[0].x, corners[0].y);
+    ctx.lineTo(corners[1].x, corners[1].y);
+    ctx.lineTo(corners[2].x, corners[2].y);
+    ctx.lineTo(corners[3].x, corners[3].y);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2C. Directional 3D Bevel Facets on Front Face (Pure shading, zero neon lines)
+    const innerCorners = [
+      { x: scx - iux - ivx, y: scy - iuy - ivy },
+      { x: scx + iux - ivx, y: scy + iuy - ivy },
+      { x: scx + iux + ivx, y: scy + iuy + ivy },
+      { x: scx - iux + ivx, y: scy - iuy + ivy },
+    ];
+
+    for (let e = 0; e < 4; e++) {
+      const n = normals[e];
+      const lightDot = n.nx * lightX + n.ny * lightY;
+      const pA = corners[e];
+      const pB = corners[(e + 1) % 4];
+      const bB = innerCorners[(e + 1) % 4];
+      const bA = innerCorners[e];
+
+      if (lightDot >= 0) {
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = alpha * (0.08 + lightDot * 0.18);
+      } else {
+        ctx.fillStyle = '#030612';
+        ctx.globalAlpha = alpha * (0.12 + (-lightDot) * 0.24);
+      }
+      ctx.beginPath();
+      ctx.moveTo(pA.x, pA.y);
+      ctx.lineTo(pB.x, pB.y);
+      ctx.lineTo(bB.x, bB.y);
+      ctx.lineTo(bA.x, bA.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 2D. Smooth Satin Center Face
+    ctx.fillStyle = mat.inner;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.moveTo(innerCorners[0].x, innerCorners[0].y);
+    ctx.lineTo(innerCorners[1].x, innerCorners[1].y);
+    ctx.lineTo(innerCorners[2].x, innerCorners[2].y);
+    ctx.lineTo(innerCorners[3].x, innerCorners[3].y);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function renderFloatingTetris3DBackground(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  eng: BackgroundEngineState,
+  _activeTheme: NeonTheme,
+  verticalOffset: number
+) {
+  const frames = eng.frames || 0;
+  const scrollBase = eng.bgScrollFar || 0;
+
+  // 1. Clean Velvet 3D Studio Spatial Gradient (Zero grid lines, zero neon streaks)
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, height);
+  skyGrad.addColorStop(0, '#0d152b');
+  skyGrad.addColorStop(0.42, '#091022');
+  skyGrad.addColorStop(0.78, '#060b18');
+  skyGrad.addColorStop(1, '#03060f');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // 2. Soft Studio Key-Light & Ambient Rim Diffusion (Smooth radial gradients only)
+  ctx.save();
+  const keyLight = ctx.createRadialGradient(
+    width * 0.22,
+    height * 0.20 + verticalOffset * 0.2,
+    10,
+    width * 0.22,
+    height * 0.20 + verticalOffset * 0.2,
+    width * 0.95
+  );
+  keyLight.addColorStop(0, 'rgba(71, 118, 186, 0.16)');
+  keyLight.addColorStop(0.55, 'rgba(38, 67, 118, 0.06)');
+  keyLight.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = keyLight;
+  ctx.fillRect(0, 0, width, height);
+
+  const fillLight = ctx.createRadialGradient(
+    width * 0.82,
+    height * 0.76 + verticalOffset * 0.25,
+    15,
+    width * 0.82,
+    height * 0.76 + verticalOffset * 0.25,
+    width * 0.80
+  );
+  fillLight.addColorStop(0, 'rgba(67, 56, 138, 0.12)');
+  fillLight.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = fillLight;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
+
+  // 3. Soft Out-of-Focus 3D Depth Dust Motes (Natural studio depth, no neon glow)
+  const dustLoopW = 460;
+  const dustMotes: Array<[number, number, number, number, number]> = [
+    [50, 95, 2.2, 0.14, 0.16],
+    [145, 210, 1.8, 0.11, 0.22],
+    [250, 130, 2.6, 0.13, 0.18],
+    [355, 275, 2.0, 0.12, 0.25],
+    [90, 360, 2.4, 0.13, 0.19],
+    [215, 440, 1.9, 0.10, 0.24],
+    [320, 515, 2.5, 0.14, 0.17],
+    [415, 390, 1.7, 0.11, 0.21],
+    [175, 575, 2.1, 0.12, 0.20],
+    [390, 115, 2.3, 0.12, 0.15],
+  ];
+  ctx.save();
+  ctx.fillStyle = '#cbd5e1';
+  for (let i = 0; i < dustMotes.length; i++) {
+    const [dx, dy, dr, da, dspd] = dustMotes[i];
+    const mx = (((dx - scrollBase * dspd) % dustLoopW) + dustLoopW) % dustLoopW - 30;
+    const my = dy + Math.sin(frames * 0.018 + i * 1.4) * 6 + verticalOffset * (0.12 + dspd * 0.4);
+    ctx.globalAlpha = da;
+    ctx.beginPath();
+    ctx.arc(mx, my, dr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 4. Render 3 Parallax Depth Layers of Solid 3D Floating Tetrominoes
+  const loopWidth = 560;
+  const layerScrollFactors: [number, number, number] = [0.18, 0.34, 0.52];
+  const layerAlphas: [number, number, number] = [0.34, 0.52, 0.66];
+  const layerVertTrack: [number, number, number] = [0.14, 0.26, 0.38];
+
+  const screenCx = width * 0.5;
+  const screenCy = height * 0.5;
+
+  for (let targetLayer = 0 as 0 | 1 | 2; targetLayer <= 2; targetLayer = (targetLayer + 1) as 0 | 1 | 2) {
+    const scrollFactor = layerScrollFactors[targetLayer];
+    const baseAlpha = layerAlphas[targetLayer];
+    const vFactor = layerVertTrack[targetLayer];
+
+    for (let i = 0; i < FLOATING_3D_TETRIS_FIELD.length; i++) {
+      const item = FLOATING_3D_TETRIS_FIELD[i];
+      if (item.layer !== targetLayer) continue;
+
+      const rawX = item.baseX - scrollBase * scrollFactor - frames * (0.06 + targetLayer * 0.04);
+      const x = ((rawX % loopWidth) + loopWidth) % loopWidth - 65;
+      const y =
+        item.baseY +
+        Math.sin(frames * item.bobSpeed + item.phase) * item.bobAmp +
+        verticalOffset * vFactor;
+
+      if (x < -75 || x > width + 75 || y < -75 || y > height + 75) continue;
+
+      const angle = item.baseRot + frames * item.rotSpeed;
+      drawSculpted3DTetromino(
+        ctx,
+        x,
+        y,
+        item.shape,
+        item.cellSize,
+        item.depth,
+        angle,
+        baseAlpha,
+        screenCx,
+        screenCy
+      );
+    }
+
+    // Subtle atmospheric depth veil between far/mid layers so foreground gameplay pops crisply
+    if (targetLayer === 0) {
+      ctx.fillStyle = 'rgba(7, 12, 26, 0.18)';
+      ctx.fillRect(0, 0, width, height);
+    }
+  }
+
+  // 5. Soft studio vignette around edges for rich 3D depth framing (no lines)
+  ctx.save();
+  const studioVignette = ctx.createRadialGradient(
+    screenCx,
+    screenCy,
+    width * 0.42,
+    screenCx,
+    screenCy,
+    width * 0.98
+  );
+  studioVignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  studioVignette.addColorStop(1, 'rgba(2, 4, 10, 0.48)');
+  ctx.fillStyle = studioVignette;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
+}
+
+// ============================================================================
 // PURE PROCEDURAL CANVAS ARCHITECTURE
 // All background images have been completely removed.
 // Backgrounds are 100% vector-sharp, fluid 60fps/120fps procedural canvas.
@@ -2740,7 +3124,7 @@ export function drawCyberpunkBackground(
   height: number,
   eng: BackgroundEngineState,
   activeTheme: NeonTheme,
-  bgTheme: BackgroundThemeId = 'deep_cosmos',
+  bgTheme: BackgroundThemeId = 'floating_tetris_3d',
   _isVideoMode?: boolean
 ) {
   // Vertical tracking offset follows the oncoming Tetris wall gap elevation and movement
@@ -2748,6 +3132,9 @@ export function drawCyberpunkBackground(
 
   // Render the selected procedural Tetris theme (all strictly follow the walls & obstacle speed)
   switch (bgTheme) {
+    case 'floating_tetris_3d':
+      renderFloatingTetris3DBackground(ctx, width, height, eng, activeTheme, verticalOffset);
+      break;
     case 'cyber_tunnel_3d':
       renderCyberTunnel3DBackground(ctx, width, height, eng, activeTheme, verticalOffset, false);
       break;
@@ -2792,19 +3179,21 @@ export function drawCyberpunkBackground(
       break;
   }
 
-  // Aerodynamic falling / wind particle embers that add neon depth to the scrolling tunnel
-  renderFallingParticles(ctx, width, height, eng, activeTheme, verticalOffset);
+  if (bgTheme !== 'floating_tetris_3d') {
+    // Aerodynamic falling / wind particle embers that add neon depth to the scrolling tunnel
+    renderFallingParticles(ctx, width, height, eng, activeTheme, verticalOffset);
 
-  // Solid floor line at bottom
-  ctx.save();
-  ctx.strokeStyle = activeTheme.floorColor || '#38bdf8';
-  ctx.lineWidth = 1.4;
-  ctx.globalAlpha = 0.55;
-  ctx.beginPath();
-  ctx.moveTo(0, height - 20);
-  ctx.lineTo(width, height - 20);
-  ctx.stroke();
-  ctx.restore();
+    // Solid floor line at bottom
+    ctx.save();
+    ctx.strokeStyle = activeTheme.floorColor || '#38bdf8';
+    ctx.lineWidth = 1.4;
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.moveTo(0, height - 20);
+    ctx.lineTo(width, height - 20);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 // Backwards compatibility alias for cached sessions
