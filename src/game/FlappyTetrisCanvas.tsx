@@ -419,25 +419,42 @@ export function FlappyTetrisCanvas() {
     selectTheme(next);
   };
 
-  // Background Theme state
+  // Background Theme state (Default: Deep Cosmos)
   const [bgTheme, setBgTheme] = useState<BackgroundThemeId>(() => {
     try {
-      const saved = localStorage.getItem("blocky_flap_bg_theme");
+      const explicit = localStorage.getItem("blocky_flap_bg_theme_explicit");
       if (
-        saved === "floating_tetris_3d" ||
-        saved === "deep_cosmos" ||
-        saved === "tech_blueprint" ||
-        saved === "sunset_80s" ||
-        saved === "cyber_city" ||
-        saved === "cyber_tunnel_3d" ||
-        saved === "neon_highway_3d" ||
-        saved === "cyber_matrix"
+        explicit === "deep_cosmos" ||
+        explicit === "floating_tetris_3d" ||
+        explicit === "tech_blueprint" ||
+        explicit === "sunset_80s" ||
+        explicit === "cyber_city" ||
+        explicit === "cyber_tunnel_3d" ||
+        explicit === "neon_highway_3d" ||
+        explicit === "cyber_matrix"
+      ) {
+        return explicit as BackgroundThemeId;
+      }
+      const saved = localStorage.getItem("blocky_flap_bg_theme");
+      // If user had a previously explicitly selected theme other than the old default, keep it
+      if (
+        saved &&
+        saved !== "floating_tetris_3d" &&
+        (
+          saved === "deep_cosmos" ||
+          saved === "tech_blueprint" ||
+          saved === "sunset_80s" ||
+          saved === "cyber_city" ||
+          saved === "cyber_tunnel_3d" ||
+          saved === "neon_highway_3d" ||
+          saved === "cyber_matrix"
+        )
       ) {
         return saved as BackgroundThemeId;
       }
-      return "floating_tetris_3d";
+      return "deep_cosmos";
     } catch {
-      return "floating_tetris_3d";
+      return "deep_cosmos";
     }
   });
   const bgThemeId = bgTheme;
@@ -453,6 +470,7 @@ export function FlappyTetrisCanvas() {
     bgThemeRef.current = target;
     try {
       localStorage.setItem("blocky_flap_bg_theme", target);
+      localStorage.setItem("blocky_flap_bg_theme_explicit", target);
     } catch {
       // ignore
     }
@@ -2474,7 +2492,9 @@ export function FlappyTetrisCanvas() {
   ]);
 
   const bgWrapperGradient =
-    bgTheme === 'floating_tetris_3d'
+    bgTheme === 'deep_cosmos'
+      ? 'from-[#0b0726] via-[#060417] to-[#020108]'
+      : bgTheme === 'floating_tetris_3d'
       ? 'from-[#0d152b] via-[#080e1e] to-[#03060f]'
       : bgTheme === 'arcade'
       ? 'from-[#140624] via-[#090316] to-[#030109]'

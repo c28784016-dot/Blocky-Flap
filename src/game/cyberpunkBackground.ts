@@ -38,6 +38,14 @@ export interface BackgroundThemeOption {
 
 export const BACKGROUND_THEME_OPTIONS: BackgroundThemeOption[] = [
   {
+    id: 'deep_cosmos',
+    nameKey: 'bgDeepCosmos',
+    badge: 'NO BLOCKS',
+    icon: '🌌',
+    desc: 'Deep cosmic starlight & glowing nebula clouds (Clean backdrop)',
+    previewGradient: 'from-[#0a0724] via-[#160c38] to-[#040212]',
+  },
+  {
     id: 'floating_tetris_3d',
     nameKey: 'bgFloatingTetris3D',
     badge: '3D TETRIS',
@@ -68,14 +76,6 @@ export const BACKGROUND_THEME_OPTIONS: BackgroundThemeOption[] = [
     icon: '🔥',
     desc: 'Striped retro neon sun in the distance & twilight horizon glow',
     previewGradient: 'from-[#2e0854] via-[#7b1856] to-[#ff5e36]',
-  },
-  {
-    id: 'deep_cosmos',
-    nameKey: 'bgDeepCosmos',
-    badge: 'NO BLOCKS',
-    icon: '🌌',
-    desc: 'Deep cosmic starlight & glowing nebula clouds (Clean backdrop)',
-    previewGradient: 'from-[#0a0724] via-[#160c38] to-[#040212]',
   },
   {
     id: 'cyber_city',
@@ -3124,7 +3124,7 @@ export function drawCyberpunkBackground(
   height: number,
   eng: BackgroundEngineState,
   activeTheme: NeonTheme,
-  bgTheme: BackgroundThemeId = 'floating_tetris_3d',
+  bgTheme: BackgroundThemeId = 'deep_cosmos',
   _isVideoMode?: boolean
 ) {
   // Vertical tracking offset follows the oncoming Tetris wall gap elevation and movement
