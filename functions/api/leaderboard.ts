@@ -90,9 +90,52 @@ export async function onRequestGet(context: { env: Env }) {
   });
 }
 
+export async function onRequestDelete(context: { env: Env }) {
+  const db = getDb(context.env);
+  if (db) {
+    try {
+      await ensureTable(db);
+      await db.prepare("DELETE FROM leaderboard;").run();
+    } catch (e: any) {
+      return new Response(JSON.stringify({ success: false, error: e?.message }), {
+        status: 500,
+        headers: CORS_HEADERS,
+      });
+    }
+  }
+  memoryLeaderboard = [];
+  return new Response(JSON.stringify({ success: true, count: 0, leaderboard: [] }), {
+    status: 200,
+    headers: CORS_HEADERS,
+  });
+}
+
 export async function onRequestPost(context: { request: Request; env: Env }) {
   try {
-    const body: any = await context.request.json();
+    const body: any = await context.request.json().catch(() => ({}));
+
+    // Handle clear action
+    const url = new URL(context.request.url);
+    if (body?.action === "clear" || url.pathname.endsWith("/clear")) {
+      const db = getDb(context.env);
+      if (db) {
+        try {
+          await ensureTable(db);
+          await db.prepare("DELETE FROM leaderboard;").run();
+        } catch (e: any) {
+          return new Response(JSON.stringify({ success: false, error: e?.message }), {
+            status: 500,
+            headers: CORS_HEADERS,
+          });
+        }
+      }
+      memoryLeaderboard = [];
+      return new Response(JSON.stringify({ success: true, count: 0, leaderboard: [] }), {
+        status: 200,
+        headers: CORS_HEADERS,
+      });
+    }
+
     const rawName = body?.name || "AAA";
     const cleanName = typeof rawName === "string" ? rawName.trim().toUpperCase().slice(0, 3) || "AAA" : "AAA";
     const cleanScore = typeof body?.score === "number" && !isNaN(body.score) && body.score >= 0 ? Math.floor(body.score) : 0;

@@ -274,10 +274,11 @@ export async function clearGlobalLeaderboard(): Promise<GlobalLeaderboardEntry[]
   const candidates = getLeaderboardCandidateUrls();
   for (const url of candidates) {
     try {
-      const clearUrl = url.endsWith("/clear") ? url : `${url}/clear`;
-      const res = await fetch(clearUrl, {
+      // 1. Try POST with action: clear
+      const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "clear" }),
         mode: "cors",
       });
       if (res.ok) {
@@ -285,7 +286,22 @@ export async function clearGlobalLeaderboard(): Promise<GlobalLeaderboardEntry[]
         return Array.isArray(data.leaderboard) ? data.leaderboard : [];
       }
     } catch {
-      // try next
+      // try delete
+    }
+
+    try {
+      // 2. Try DELETE
+      const delRes = await fetch(url, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        mode: "cors",
+      });
+      if (delRes.ok) {
+        const data = await delRes.json();
+        return Array.isArray(data.leaderboard) ? data.leaderboard : [];
+      }
+    } catch {
+      // try next candidate
     }
   }
 

@@ -3397,13 +3397,13 @@ export function FlappyTetrisCanvas() {
                         setPlayerTag(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3))
                       }
                       placeholder={t.tagPlaceholder}
-                      className="w-24 py-1 px-2 rounded-lg bg-slate-950 border border-cyan-400/60 text-center font-mono font-black text-base text-cyan-300 tracking-widest uppercase focus:outline-none focus:ring-2 focus:ring-cyan-400 shadow-[0_0_10px_rgba(6,182,212,0.3)]"
+                      className="w-24 py-2 px-2 rounded-lg bg-slate-950 border border-cyan-400 text-center font-mono font-black text-base text-cyan-300 tracking-widest uppercase focus:outline-none focus:ring-2 focus:ring-cyan-400 shadow-[0_0_10px_rgba(6,182,212,0.4)]"
                     />
                     <button
                       id="submit-tag-btn"
                       type="submit"
                       disabled={isSubmittingGlobal}
-                      className="flex-1 py-1.5 px-3 rounded-lg font-bold text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-cyan-400 to-teal-400 hover:from-cyan-300 hover:to-teal-300 shadow-md active:scale-95 transition disabled:opacity-50 flex items-center justify-center gap-1"
+                      className="flex-1 py-2 px-3 rounded-lg font-black text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-cyan-400 via-teal-300 to-cyan-300 hover:from-cyan-300 hover:to-teal-200 shadow-[0_0_15px_rgba(6,182,212,0.6)] active:scale-95 transition disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer ring-1 ring-cyan-200/60"
                     >
                       <Send className="w-3.5 h-3.5" />
                       <span>{isSubmittingGlobal ? '...' : t.submitBtn}</span>
