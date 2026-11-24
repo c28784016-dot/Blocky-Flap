@@ -17,7 +17,7 @@ export interface ParsedVastAd {
 }
 
 export const DEFAULT_HILLTOP_VAST_URL =
-  'https://crookedagreement.com/dXmoF.z/dcGYNvv_Z/G/Uo/ye/mk9cutZCUllgkUPgTgcH0DOuDpY/wbM/z-c-tAN/znQL4FNWjRAC0kMbQF';
+  'https://crookedagreement.com/dhmsFjz.dAGlNjvVZDGzUQ/Oe_mw9augZ/UflJk/PHTvcM2/NhTTYk5XNmjaEht/NtzCYH1zNAjXkx2aNLQt';
 
 export const GOOGLE_IMA_TEST_VAST_URL =
   'https://pubads.g.doubleclick.net/gampad/ads?iu=/21775744923/external/single_ad_samples&sz=640x480&ciu_szs=300x250%2C728x90&gdfp_req=1&output=vast&unviewed_position_start=1&env=vp&impl=s&cust_params=sample_ct%3Dlinear';
