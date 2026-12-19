@@ -502,9 +502,11 @@ export function FlappyTetrisCanvas() {
   const [isNewHigh, setIsNewHigh] = useState<boolean>(false);
   const [isShaking, setIsShaking] = useState<boolean>(false);
 
-  // Audio toggles
+  // Audio toggles and volume levels
   const [isSoundOn, setIsSoundOn] = useState<boolean>(sound.enabled);
   const [isMusicOn, setIsMusicOn] = useState<boolean>(sound.musicEnabled);
+  const [sfxVolume, setSfxVolume] = useState<number>(() => sound.sfxVolume);
+  const [bgmVolume, setBgmVolume] = useState<number>(() => sound.bgmVolume);
 
   // Chosen starting tetromino block
   const [selectedShape, setSelectedShape] = useState<TetrominoType | "MORPH">("MORPH");
@@ -897,12 +899,30 @@ export function FlappyTetrisCanvas() {
     const next = !isSoundOn;
     sound.setEnabled(next);
     setIsSoundOn(next);
+    setSfxVolume(sound.sfxVolume);
+    if (next) sound.playRotate();
   };
 
   const toggleMusic = () => {
     const next = !isMusicOn;
     sound.setMusicEnabled(next);
     setIsMusicOn(next);
+    setBgmVolume(sound.bgmVolume);
+  };
+
+  const handleSfxVolumeChange = (newVol: number) => {
+    sound.setSfxVolume(newVol);
+    setSfxVolume(newVol);
+    setIsSoundOn(sound.enabled);
+    if (newVol > 0) {
+      sound.playRotate();
+    }
+  };
+
+  const handleBgmVolumeChange = (newVol: number) => {
+    sound.setBgmVolume(newVol);
+    setBgmVolume(newVol);
+    setIsMusicOn(sound.musicEnabled);
   };
 
   // Spawn obstacles
@@ -2653,31 +2673,7 @@ export function FlappyTetrisCanvas() {
             )}
           </button>
 
-          {/* 8-Bit BGM Music Toggle */}
-          <button
-            id="music-toggle-btn"
-            type="button"
-            onClick={toggleMusic}
-            title={isMusicOn ? t.musicOn : t.musicOff}
-            className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-slate-900/80 border flex items-center justify-center transition text-xs shrink-0 ${
-              isMusicOn
-                ? 'border-sky-500/60 text-sky-300 shadow-[0_0_8px_rgba(56,189,248,0.3)]'
-                : 'border-slate-700 text-slate-500'
-            }`}
-          >
-            <Music className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-          </button>
 
-          {/* Sound FX Toggle */}
-          <button
-            id="sound-toggle-btn"
-            type="button"
-            onClick={toggleSound}
-            title={isSoundOn ? t.soundOn : t.soundOff}
-            className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-slate-900/80 border border-slate-700 flex items-center justify-center text-slate-200 hover:text-white transition text-[11px] sm:text-xs shrink-0"
-          >
-            {isSoundOn ? '🔊' : '🔇'}
-          </button>
 
           {/* Settings Button (⚙️) */}
           <button
@@ -2882,31 +2878,7 @@ export function FlappyTetrisCanvas() {
         >
           <div className="w-full max-w-sm my-auto flex flex-col items-center py-2">
             {/* Top Quick Bar */}
-            <div className="w-full max-w-xs flex items-center justify-between mb-2">
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={toggleMusic}
-                className={`p-1.5 rounded-full bg-slate-900/80 border transition text-xs flex items-center gap-1 ${
-                  isMusicOn
-                    ? 'border-sky-500/60 text-sky-300 shadow-[0_0_8px_rgba(56,189,248,0.3)]'
-                    : 'border-slate-800 text-slate-500'
-                }`}
-                title={isMusicOn ? t.musicOn : t.musicOff}
-              >
-                <Music className="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={toggleSound}
-                className="p-1.5 rounded-full bg-slate-900/80 border border-slate-800 text-slate-300 hover:text-white transition text-xs"
-                title={isSoundOn ? t.soundOn : t.soundOff}
-              >
-                {isSoundOn ? '🔊' : '🔇'}
-              </button>
-            </div>
-
+            <div className="w-full max-w-xs flex items-center justify-end mb-2">
             {/* ⚙️ Settings Button in Top-Right */}
             <button
               id="start-screen-settings-btn"
@@ -3812,46 +3784,95 @@ export function FlappyTetrisCanvas() {
               </div>
             </div>
 
-            {/* Audio Settings Rows (BGM Music & Sound FX) */}
-            <div className="pt-2.5 border-t border-slate-800 space-y-2">
+            {/* Audio Settings Rows (BGM Music & Sound FX Toggles + Volume Sliders) */}
+            <div className="pt-2.5 border-t border-slate-800 space-y-2.5 text-left">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
-                  <Music className="w-3.5 h-3.5 text-sky-400" />
-                  <span>{t.musicTitle}</span>
-                </div>
-                <button
-                  id="settings-music-toggle-btn"
-                  type="button"
-                  onClick={toggleMusic}
-                  className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 transition ${
-                    isMusicOn
-                      ? 'bg-sky-500/20 border-sky-500/50 text-sky-300 shadow-[0_0_10px_rgba(56,189,248,0.25)]'
-                      : 'bg-slate-800 border-slate-700 text-slate-400'
-                  }`}
-                >
-                  <Music className="w-3.5 h-3.5" />
-                  <span>{isMusicOn ? t.musicOn : t.musicOff}</span>
-                </button>
+                <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5 uppercase tracking-wider">
+                  <Volume2 className="w-3.5 h-3.5 text-sky-400" />
+                  <span>{t.audioSettingsHeader || 'Audio Controls'}</span>
+                </span>
               </div>
 
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-300">
-                  <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>8-BIT SFX</span>
+              {/* Background Music Card */}
+              <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800/80 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="p-1 rounded-lg bg-sky-500/10 text-sky-400 border border-sky-500/20">
+                      <Music className="w-3.5 h-3.5" />
+                    </span>
+                    <span className="text-xs font-bold text-slate-200">{t.musicTitle}</span>
+                  </div>
+                  <button
+                    id="settings-music-toggle-btn"
+                    type="button"
+                    onClick={toggleMusic}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1 transition ${
+                      isMusicOn
+                        ? 'bg-sky-500/20 border-sky-500/50 text-sky-300 shadow-[0_0_10px_rgba(56,189,248,0.25)]'
+                        : 'bg-slate-800 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    <span>{isMusicOn ? t.musicOn : t.musicOff}</span>
+                  </button>
                 </div>
-                <button
-                  id="settings-sound-toggle-btn"
-                  type="button"
-                  onClick={toggleSound}
-                  className={`px-3 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 transition ${
-                    isSoundOn
-                      ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.25)]'
-                      : 'bg-slate-800 border-slate-700 text-slate-400'
-                  }`}
-                >
-                  {isSoundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                  <span>{isSoundOn ? t.soundOn : t.soundOff}</span>
-                </button>
+                {/* BGM Volume Slider */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
+                    <span>Volume</span>
+                    <span className="text-sky-300 font-bold">{Math.round(bgmVolume * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="5"
+                    value={Math.round(bgmVolume * 100)}
+                    onChange={(e) => handleBgmVolumeChange(Number(e.target.value) / 100)}
+                    className="w-full accent-sky-400 cursor-pointer h-1.5 bg-slate-800 rounded-lg appearance-none"
+                    aria-label="Background Music Volume"
+                  />
+                </div>
+              </div>
+
+              {/* Sound Effects (SFX) Card */}
+              <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800/80 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="p-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                      {isSoundOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+                    </span>
+                    <span className="text-xs font-bold text-slate-200">{t.soundTitle || '8-BIT SFX'}</span>
+                  </div>
+                  <button
+                    id="settings-sound-toggle-btn"
+                    type="button"
+                    onClick={toggleSound}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border flex items-center gap-1 transition ${
+                      isSoundOn
+                        ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-[0_0_10px_rgba(16,185,129,0.25)]'
+                        : 'bg-slate-800 border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    <span>{isSoundOn ? t.soundOn : t.soundOff}</span>
+                  </button>
+                </div>
+                {/* SFX Volume Slider */}
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
+                    <span>Volume</span>
+                    <span className="text-emerald-300 font-bold">{Math.round(sfxVolume * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="5"
+                    value={Math.round(sfxVolume * 100)}
+                    onChange={(e) => handleSfxVolumeChange(Number(e.target.value) / 100)}
+                    className="w-full accent-emerald-400 cursor-pointer h-1.5 bg-slate-800 rounded-lg appearance-none"
+                    aria-label="Sound Effects Volume"
+                  />
+                </div>
               </div>
             </div>
 

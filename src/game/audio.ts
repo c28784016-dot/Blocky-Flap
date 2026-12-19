@@ -7,6 +7,8 @@ class SoundEngine {
   private ctx: AudioContext | null = null;
   public enabled: boolean = true;
   public musicEnabled: boolean = true;
+  public sfxVolume: number = 1.0;
+  public bgmVolume: number = 1.0;
 
   // BGM Synthesizer state
   private isBgmPlaying: boolean = false;
@@ -37,6 +39,26 @@ class SoundEngine {
     } catch {
       this.musicEnabled = true;
     }
+
+    try {
+      const storedSfxVol = localStorage.getItem('blocky_flap_sfx_volume');
+      if (storedSfxVol !== null) {
+        const v = parseFloat(storedSfxVol);
+        if (!isNaN(v) && v >= 0 && v <= 1) this.sfxVolume = v;
+      }
+    } catch {
+      this.sfxVolume = 1.0;
+    }
+
+    try {
+      const storedBgmVol = localStorage.getItem('blocky_flap_bgm_volume');
+      if (storedBgmVol !== null) {
+        const v = parseFloat(storedBgmVol);
+        if (!isNaN(v) && v >= 0 && v <= 1) this.bgmVolume = v;
+      }
+    } catch {
+      this.bgmVolume = 1.0;
+    }
   }
 
   public initContext() {
@@ -53,6 +75,12 @@ class SoundEngine {
 
   public setEnabled(enable: boolean) {
     this.enabled = enable;
+    if (enable && this.sfxVolume <= 0) {
+      this.sfxVolume = 1.0;
+      try {
+        localStorage.setItem('blocky_flap_sfx_volume', '1');
+      } catch {}
+    }
     try {
       localStorage.setItem('blocky_flap_sound', enable ? 'true' : 'false');
     } catch {
@@ -62,6 +90,12 @@ class SoundEngine {
 
   public setMusicEnabled(enable: boolean) {
     this.musicEnabled = enable;
+    if (enable && this.bgmVolume <= 0) {
+      this.bgmVolume = 1.0;
+      try {
+        localStorage.setItem('blocky_flap_bgm_volume', '1');
+      } catch {}
+    }
     try {
       localStorage.setItem('blocky_flap_music', enable ? 'true' : 'false');
     } catch {
@@ -75,6 +109,39 @@ class SoundEngine {
         this.resumeBgm();
       }
     }
+  }
+
+  public setSfxVolume(vol: number) {
+    const clamped = Math.max(0, Math.min(1, vol));
+    this.sfxVolume = clamped;
+    if (clamped === 0) {
+      this.enabled = false;
+    } else {
+      this.enabled = true;
+    }
+    try {
+      localStorage.setItem('blocky_flap_sfx_volume', clamped.toString());
+      localStorage.setItem('blocky_flap_sound', this.enabled ? 'true' : 'false');
+    } catch {}
+  }
+
+  public setBgmVolume(vol: number) {
+    const clamped = Math.max(0, Math.min(1, vol));
+    this.bgmVolume = clamped;
+    if (clamped === 0) {
+      this.musicEnabled = false;
+      this.pauseBgm();
+    } else {
+      const wasDisabled = !this.musicEnabled;
+      this.musicEnabled = true;
+      if (wasDisabled && this.isBgmPlaying) {
+        this.resumeBgm();
+      }
+    }
+    try {
+      localStorage.setItem('blocky_flap_bgm_volume', clamped.toString());
+      localStorage.setItem('blocky_flap_music', this.musicEnabled ? 'true' : 'false');
+    } catch {}
   }
 
   /**
@@ -218,7 +285,7 @@ class SoundEngine {
 
         // Gentle volume so sound effects punch clearly over the music
         const dur = SoundEngine.STEP_DURATION * 0.85;
-        leadGain.gain.setValueAtTime(0.045, time);
+        leadGain.gain.setValueAtTime(0.045 * this.bgmVolume, time);
         leadGain.gain.exponentialRampToValueAtTime(0.001, time + dur);
 
         leadOsc.connect(leadGain);
@@ -242,7 +309,7 @@ class SoundEngine {
         bassOsc.frequency.setValueAtTime(bassFreq, time);
 
         const dur = SoundEngine.STEP_DURATION * 0.90;
-        bassGain.gain.setValueAtTime(0.09, time);
+        bassGain.gain.setValueAtTime(0.09 * this.bgmVolume, time);
         bassGain.gain.exponentialRampToValueAtTime(0.002, time + dur);
 
         bassOsc.connect(bassGain);
@@ -266,7 +333,7 @@ class SoundEngine {
         arpOsc.frequency.setValueAtTime(arpFreq, time);
 
         const dur = SoundEngine.STEP_DURATION * 0.40;
-        arpGain.gain.setValueAtTime(0.018, time);
+        arpGain.gain.setValueAtTime(0.018 * this.bgmVolume, time);
         arpGain.gain.exponentialRampToValueAtTime(0.001, time + dur);
 
         arpOsc.connect(arpGain);
@@ -308,7 +375,7 @@ class SoundEngine {
       osc.frequency.setValueAtTime(140, now);
       osc.frequency.exponentialRampToValueAtTime(460, now + 0.11);
 
-      gain.gain.setValueAtTime(0.25, now);
+      gain.gain.setValueAtTime(0.25 * this.sfxVolume, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
 
       osc.connect(gain);
@@ -342,7 +409,7 @@ class SoundEngine {
       osc.frequency.setValueAtTime(520, now);
       osc.frequency.setValueAtTime(880, now + 0.04);
 
-      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.setValueAtTime(0.14 * this.sfxVolume, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
 
       osc.connect(gain);
@@ -376,7 +443,7 @@ class SoundEngine {
         osc.type = 'sine';
         osc.frequency.setValueAtTime(freq, noteTime);
 
-        gain.gain.setValueAtTime(0.2, noteTime);
+        gain.gain.setValueAtTime(0.2 * this.sfxVolume, noteTime);
         gain.gain.exponentialRampToValueAtTime(0.001, noteTime + 0.13);
 
         osc.connect(gain);
@@ -413,7 +480,7 @@ class SoundEngine {
         osc.type = multiplier >= 3 ? 'triangle' : 'sine';
         osc.frequency.setValueAtTime(baseNotes[idx] * pitchFactor, noteTime);
 
-        const vol = Math.min(0.28, 0.18 + multiplier * 0.02);
+        const vol = Math.min(0.28, 0.18 + multiplier * 0.02) * this.sfxVolume;
         gain.gain.setValueAtTime(vol, noteTime);
         gain.gain.exponentialRampToValueAtTime(0.001, noteTime + 0.13);
 
@@ -450,7 +517,7 @@ class SoundEngine {
         osc.type = 'square';
         osc.frequency.setValueAtTime(freq, t);
 
-        gain.gain.setValueAtTime(0.18, t);
+        gain.gain.setValueAtTime(0.18 * this.sfxVolume, t);
         gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
 
         osc.connect(gain);
@@ -468,7 +535,7 @@ class SoundEngine {
       rumbleOsc.frequency.setValueAtTime(160, now + 0.4);
       rumbleOsc.frequency.exponentialRampToValueAtTime(40, now + 0.85);
 
-      rumbleGain.gain.setValueAtTime(0.25, now + 0.4);
+      rumbleGain.gain.setValueAtTime(0.25 * this.sfxVolume, now + 0.4);
       rumbleGain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
 
       rumbleOsc.connect(rumbleGain);
@@ -495,7 +562,7 @@ class SoundEngine {
       osc.type = 'square';
       osc.frequency.setValueAtTime(700, now);
       osc.frequency.setValueAtTime(350, now + 0.05);
-      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.setValueAtTime(0.12 * this.sfxVolume, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
@@ -517,7 +584,7 @@ class SoundEngine {
       osc.type = 'square';
       osc.frequency.setValueAtTime(350, now);
       osc.frequency.setValueAtTime(700, now + 0.05);
-      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.setValueAtTime(0.12 * this.sfxVolume, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
@@ -548,7 +615,7 @@ class SoundEngine {
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(freq, noteTime);
 
-        gain.gain.setValueAtTime(0.22, noteTime);
+        gain.gain.setValueAtTime(0.22 * this.sfxVolume, noteTime);
         gain.gain.exponentialRampToValueAtTime(0.001, noteTime + 0.25);
 
         osc.connect(gain);
@@ -578,7 +645,7 @@ class SoundEngine {
       osc.frequency.setValueAtTime(320, now);
       osc.frequency.exponentialRampToValueAtTime(110, now + 0.12);
 
-      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.setValueAtTime(0.16 * this.sfxVolume, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
 
       osc.connect(gain);
@@ -610,7 +677,7 @@ class SoundEngine {
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(freq, noteTime);
 
-        gain.gain.setValueAtTime(0.18, noteTime);
+        gain.gain.setValueAtTime(0.18 * this.sfxVolume, noteTime);
         gain.gain.exponentialRampToValueAtTime(0.001, noteTime + 0.12);
 
         osc.connect(gain);
@@ -644,7 +711,7 @@ class SoundEngine {
         osc.type = 'sine';
         osc.frequency.setValueAtTime(freq, noteTime);
 
-        gain.gain.setValueAtTime(0.24, noteTime);
+        gain.gain.setValueAtTime(0.24 * this.sfxVolume, noteTime);
         gain.gain.exponentialRampToValueAtTime(0.001, noteTime + 0.22);
 
         osc.connect(gain);
@@ -675,7 +742,7 @@ class SoundEngine {
       highOsc.frequency.setValueAtTime(1400, now);
       highOsc.frequency.exponentialRampToValueAtTime(450, now + 0.18);
 
-      highGain.gain.setValueAtTime(0.25, now);
+      highGain.gain.setValueAtTime(0.25 * this.sfxVolume, now);
       highGain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
 
       highOsc.connect(highGain);
@@ -690,7 +757,7 @@ class SoundEngine {
       bassOsc.frequency.setValueAtTime(260, now);
       bassOsc.frequency.exponentialRampToValueAtTime(70, now + 0.28);
 
-      bassGain.gain.setValueAtTime(0.3, now);
+      bassGain.gain.setValueAtTime(0.3 * this.sfxVolume, now);
       bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
 
       bassOsc.connect(bassGain);

@@ -36,6 +36,8 @@ export interface Translations {
   musicOn: string;
   musicOff: string;
   musicTitle: string;
+  soundTitle: string;
+  audioSettingsHeader: string;
   langName: string;
   pauseTitle: string;
   pauseDesc: string;
@@ -207,6 +209,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     musicOn: 'Music: ON',
     musicOff: 'Music: OFF',
     musicTitle: '8-BIT BGM MUSIC',
+    soundTitle: '8-BIT SOUND FX',
+    audioSettingsHeader: 'AUDIO SETTINGS',
     langName: 'English',
     pauseTitle: 'PAUSED',
     pauseDesc: 'Tap Resume or press P to continue',
@@ -368,6 +372,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     musicOn: 'Musika: BUKAS',
     musicOff: 'Musika: SARADO',
     musicTitle: '8-BIT BGM MUSIKA',
+    soundTitle: '8-BIT MGA TUNOG (SFX)',
+    audioSettingsHeader: 'MGA SETTING NG AUDIO',
     langName: 'Tagalog',
     pauseTitle: 'NAKA-PAUSE',
     pauseDesc: 'Pindutin ang Ipagpatuloy o P para magpatuloy',
@@ -529,6 +535,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     musicOn: 'Música: SÍ',
     musicOff: 'Música: NO',
     musicTitle: 'MÚSICA 8-BIT BGM',
+    soundTitle: 'EFECTOS DE SONIDO 8-BIT',
+    audioSettingsHeader: 'AJUSTES DE AUDIO',
     langName: 'Español',
     pauseTitle: 'EN PAUSA',
     pauseDesc: 'Toca Reanudar o pulsa P para continuar',
@@ -690,6 +698,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     musicOn: 'BGM: ON',
     musicOff: 'BGM: OFF',
     musicTitle: '8-BIT BGM 音楽',
+    soundTitle: '8-BIT 効果音 (SFX)',
+    audioSettingsHeader: 'オーディオ設定',
     langName: '日本語',
     pauseTitle: '一時停止中',
     pauseDesc: '再開をタップするかPキーを押して続行',
