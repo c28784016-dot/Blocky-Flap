@@ -16,6 +16,35 @@ export interface ParsedVastAd {
   error?: string;
 }
 
+// ============================================================================
+// PRODUCTION AD & TIMING CONFIGURATION
+// ============================================================================
+/**
+ * Developer Test Mode Flag (kept false for production).
+ * Query parameters like ?testAd=1 and localStorage flags are intentionally disabled.
+ */
+export const USE_TEST_AD: boolean = false;
+
+/**
+ * 12-second buffering/stall timeout threshold (in milliseconds).
+ * If the video is waiting, stalled, or failing to stream for >12s, the player
+ * aborts gracefully and shows "Ad failed to load" with Retry / Close options.
+ */
+export const BUFFERING_STALL_TIMEOUT_MS: number = 12000;
+
+/**
+ * Maximum reward countdown duration cap in seconds.
+ * Even if an ad creative is 116s or longer, the reward countdown is capped at 30 seconds.
+ */
+export const MAX_REWARD_DURATION_CAP: number = 30;
+
+/**
+ * Returns false in production (ignores URL query params and localStorage).
+ */
+export function isTestAdMode(): boolean {
+  return USE_TEST_AD;
+}
+
 export const DEFAULT_HILLTOP_VAST_URL =
   'https://crookedagreement.com/dhmsFjz.dAGlNjvVZDGzUQ/Oe_mw9augZ/UflJk/PHTvcM2/NhTTYk5XNmjaEht/NtzCYH1zNAjXkx2aNLQt';
 
@@ -24,11 +53,11 @@ export const GOOGLE_IMA_TEST_VAST_URL =
 
 export const CLIENT_FALLBACK_VIDEO_AD: ParsedVastAd = {
   success: true,
-  videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+  videoUrl: '/assets/backgrounds/tetris_loop.mp4',
   clickThrough: undefined, // No hardcoded fallback domain
   duration: 15,
   skipOffset: 10,
-  title: 'Sample Video Ad',
+  title: 'Sample Video Ad (Dev Test)',
   mode: 'test',
 };
 
@@ -418,12 +447,13 @@ export async function resolveClientVastChain(
 }
 
 // Master Fetcher: calls `/api/vast` proxy first, with fallback to DOMParser recursive resolution
-export async function fetchVastVideoAd(adMode: 'test' | 'live' = 'live'): Promise<ParsedVastAd> {
-  console.log(`[VAST Ad] Requesting ad metadata (mode=${adMode})...`);
+export async function fetchVastVideoAd(_adMode: 'test' | 'live' = 'live'): Promise<ParsedVastAd> {
+  const activeMode: 'live' = 'live';
+  console.log(`[VAST Ad] Requesting ad metadata (mode=${activeMode})...`);
 
   // 1. Try server proxy endpoint
   try {
-    const res = await fetch(`/api/vast?mode=${adMode}`);
+    const res = await fetch(`/api/vast?mode=${activeMode}`);
     if (res.ok) {
       const text = await res.text();
       let data: any = null;
@@ -446,7 +476,7 @@ export async function fetchVastVideoAd(adMode: 'test' | 'live' = 'live'): Promis
               impressionUrls: doc.impressionUrls,
               trackingEvents: doc.trackingEvents,
               title: doc.title,
-              mode: adMode,
+              mode: activeMode,
             };
           } else if (doc.wrapperUri) {
             return await resolveClientVastChain(doc.wrapperUri, 3);
@@ -464,11 +494,11 @@ export async function fetchVastVideoAd(adMode: 'test' | 'live' = 'live'): Promis
         }
 
         const url = (data.videoUrl || '').trim();
-        if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+        if (url && (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('/'))) {
           return {
             ...data,
             videoUrl: url,
-            mode: adMode,
+            mode: activeMode,
           };
         }
       }
@@ -477,26 +507,12 @@ export async function fetchVastVideoAd(adMode: 'test' | 'live' = 'live'): Promis
     console.warn('[VAST Ad] Proxy endpoint request failed, attempting direct resolution:', proxyErr);
   }
 
-  // 2. Direct client fallback with DOMParser
-  const targetTagUrl =
-    adMode === 'live'
-      ? DEFAULT_HILLTOP_VAST_URL
-      : `${GOOGLE_IMA_TEST_VAST_URL}&correlator=${Date.now()}`;
-
-  const resolvedDirect = await resolveClientVastChain(targetTagUrl, 3);
+  // 2. Direct client fallback with DOMParser (live HilltopAds VAST Zone #7656961)
+  const resolvedDirect = await resolveClientVastChain(DEFAULT_HILLTOP_VAST_URL, 3);
   if (resolvedDirect.success && resolvedDirect.videoUrl) {
     return {
       ...resolvedDirect,
-      mode: adMode,
-    };
-  }
-
-  // 3. For test mode only, allow safe sample fallback if network test tag is unavailable
-  if (adMode === 'test') {
-    console.log('[VAST Ad] Using Google sample video fallback for test mode');
-    return {
-      ...CLIENT_FALLBACK_VIDEO_AD,
-      mode: 'test',
+      mode: activeMode,
     };
   }
 

@@ -375,8 +375,7 @@ async function startServer() {
     return { success: false, error: 'Max VAST wrapper redirects exceeded', noAd: true };
   }
 
-  const FALLBACK_SAMPLE_VIDEO_URL =
-    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4';
+  const FALLBACK_SAMPLE_VIDEO_URL = '/assets/backgrounds/tetris_loop.mp4';
 
   // VAST API proxy endpoint: fetches and parses VAST 3.0 video ad (supports Test mode and Live mode)
   app.get('/api/vast', async (req, res) => {

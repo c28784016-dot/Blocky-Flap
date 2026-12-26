@@ -158,11 +158,11 @@ export interface Translations {
   nextAdInLabel: string;
   fullscreenEnter: string;
   fullscreenExit: string;
-  adModeTitle: string;
-  adModeTest: string;
-  adModeLive: string;
-  adModeTestDesc: string;
-  adModeLiveDesc: string;
+  offlineAdTitle: string;
+  offlineAdMessage: string;
+  offlineRetryBtn: string;
+  offlineCloseBtn: string;
+  adBufferingTimeout: string;
 }
 
 export const LANGUAGE_OPTIONS: { id: Language; name: string; code: string; flag: string }[] = [
@@ -330,11 +330,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     nextAdInLabel: 'NEXT AD IN',
     fullscreenEnter: 'Fullscreen',
     fullscreenExit: 'Exit Fullscreen',
-    adModeTitle: 'AD MONETIZATION MODE',
-    adModeTest: '🧪 Test Ad (Safe)',
-    adModeLive: '⚡ Live Ads (HilltopAds)',
-    adModeTestDesc: 'Google DoubleClick test ad. Click & test safely with zero risk of invalid click bans.',
-    adModeLiveDesc: 'HilltopAds live monetization. Generates real revenue from players.',
+    offlineAdTitle: 'No Internet Connection',
+    offlineAdMessage: 'An active internet connection is required to load rewarded video ads. Please check your network and try again.',
+    offlineRetryBtn: 'Retry',
+    offlineCloseBtn: 'Close',
+    adBufferingTimeout: 'Ad took too long to load (buffering timed out). Please check your connection and try again.',
   },
   tl: {
     gameTitle: 'BLOCKY FLAP',
@@ -493,11 +493,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     nextAdInLabel: 'SUSUNOD NA AD SA',
     fullscreenEnter: 'Full Screen',
     fullscreenExit: 'I-exit ang Full Screen',
-    adModeTitle: 'MODO NG AD (TEST / LIVE)',
-    adModeTest: '🧪 Test Ad (Ligtas)',
-    adModeLive: '⚡ Live Ads (HilltopAds)',
-    adModeTestDesc: 'Google DoubleClick test ad. Pwedeng i-click at panoorin nang walang kaba sa invalid click o ban.',
-    adModeLiveDesc: 'HilltopAds live ad. Kumikita mula sa mga totoong manlalaro.',
+    offlineAdTitle: 'Walang Koneksyon sa Internet',
+    offlineAdMessage: 'Kailangan ng aktibong internet connection para makapanood ng rewarded video ad. Pakisuri ang iyong koneksyon at subukan muli.',
+    offlineRetryBtn: 'Subukan Muli',
+    offlineCloseBtn: 'Isara',
+    adBufferingTimeout: 'Masyadong matagal ang pag-buffer ng video ad (lumagpas sa 12 segundo). Pakisubukan muli.',
   },
   es: {
     gameTitle: 'BLOCKY FLAP',
@@ -656,11 +656,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     nextAdInLabel: 'PRÓXIMO ANUNCIO EN',
     fullscreenEnter: 'Pantalla Completa',
     fullscreenExit: 'Salir de Pantalla Completa',
-    adModeTitle: 'MODO DE ANUNCIOS',
-    adModeTest: '🧪 Anuncio de Prueba (Seguro)',
-    adModeLive: '⚡ En Vivo (HilltopAds)',
-    adModeTestDesc: 'Anuncio de prueba oficial de Google. Mira y haz clic sin riesgo de clics inválidos.',
-    adModeLiveDesc: 'Anuncios reales de HilltopAds para generar ingresos.',
+    offlineAdTitle: 'Sin Conexión a Internet',
+    offlineAdMessage: 'Se requiere una conexión activa a Internet para cargar los anuncios de video con recompensa. Verifica tu red e inténtalo de nuevo.',
+    offlineRetryBtn: 'Reintentar',
+    offlineCloseBtn: 'Cerrar',
+    adBufferingTimeout: 'El video tardó demasiado en cargarse. Verifica tu conexión e inténtalo de nuevo.',
   },
   ja: {
     gameTitle: 'BLOCKY FLAP',
@@ -819,10 +819,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     nextAdInLabel: '次の広告まで',
     fullscreenEnter: '全画面表示',
     fullscreenExit: '全画面を解除',
-    adModeTitle: '広告モード設定',
-    adModeTest: '🧪 テスト広告 (安全)',
-    adModeLive: '⚡ 本番広告 (HilltopAds)',
-    adModeTestDesc: 'Google公式テスト広告。無効なクリックによるペナルティを気にせず安全にテストできます。',
-    adModeLiveDesc: 'HilltopAds本番広告。実際のプレイヤーから収益が発生します。',
+    offlineAdTitle: 'インターネット接続がありません',
+    offlineAdMessage: 'リワード動画広告を読み込むにはインターネット接続が必要です。接続を確認してもう一度お試しください。',
+    offlineRetryBtn: '再試行',
+    offlineCloseBtn: '閉じる',
+    adBufferingTimeout: '動画広告の読み込みがタイムアウトしました。接続を確認して再試行してください。',
   },
 };

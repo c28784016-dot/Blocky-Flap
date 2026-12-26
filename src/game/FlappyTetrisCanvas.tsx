@@ -17,6 +17,8 @@ import {
   FileText,
   Music,
   Layers,
+  AlertTriangle,
+  WifiOff,
 } from 'lucide-react';
 import { sound } from './audio';
 import {
@@ -678,6 +680,13 @@ export function FlappyTetrisCanvas() {
   const [isVideoAdOpen, setIsVideoAdOpen] = useState<boolean>(false);
   const [videoAdRewardType, setVideoAdRewardType] = useState<"revive" | "playAgain" | "interstitial">("revive");
   const adMode: "live" = "live";
+  const [adAlertPrompt, setAdAlertPrompt] = useState<{
+    isOpen: boolean;
+    type: 'offline' | 'error';
+    title: string;
+    message: string;
+    onRetry?: () => void;
+  } | null>(null);
 
   // Synced dataset on document.body for clean HUD
   useEffect(() => {
@@ -1159,9 +1168,22 @@ export function FlappyTetrisCanvas() {
   // Watch video ad for Revive (+1 Extra Life)
   const handleReviveWatchAd = useCallback(() => {
     if (hasRevivedThisRunRef.current) return;
+
+    // Requirement 2: Check navigator.onLine before opening ad modal
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setAdAlertPrompt({
+        isOpen: true,
+        type: 'offline',
+        title: t.offlineAdTitle,
+        message: t.offlineAdMessage,
+        onRetry: () => handleReviveWatchAd(),
+      });
+      return;
+    }
+
     setVideoAdRewardType("revive");
     setIsVideoAdOpen(true);
-  }, []);
+  }, [t.offlineAdTitle, t.offlineAdMessage]);
 
   // Core Start Flight execution (Starts cleanly with zero free shield)
   const executeStartFlight = useCallback(() => {
@@ -1347,6 +1369,18 @@ export function FlappyTetrisCanvas() {
     // 2. FREQUENCY LOGIC: Check if playCount % 3 === 0 (3rd, 6th, 9th games)
     const count = playCountRef.current;
     if (count > 0 && count % 3 === 0) {
+      // Requirement 2: Check navigator.onLine before opening ad modal
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setAdAlertPrompt({
+          isOpen: true,
+          type: 'offline',
+          title: t.offlineAdTitle,
+          message: t.offlineAdMessage,
+          onRetry: () => handlePlayAgainFromGameOver(),
+        });
+        return;
+      }
+
       // Trigger VAST video ad before restarting the game
       setVideoAdRewardType('playAgain');
       setIsVideoAdOpen(true);
@@ -1354,7 +1388,45 @@ export function FlappyTetrisCanvas() {
       // Not the 3rd game: start immediately without ad
       startGame();
     }
-  }, [startGame]);
+  }, [startGame, t.offlineAdTitle, t.offlineAdMessage]);
+
+  const handleNoAdAvailable = useCallback((msg: string) => {
+    setIsVideoAdOpen(false);
+    showToastMessage(msg, 'warning', 3500);
+    const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+    setAdAlertPrompt((prev) => {
+      if (prev?.isOpen && prev?.message === msg) return prev;
+      return {
+        isOpen: true,
+        type: isOffline ? 'offline' : 'error',
+        title: isOffline ? t.offlineAdTitle : (t.adFailedToLoad || 'Ad Failed to Load'),
+        message: msg || t.adBufferingTimeout,
+        onRetry: () => {
+          if (videoAdRewardType === 'revive') {
+            handleReviveWatchAd();
+          } else if (videoAdRewardType === 'playAgain') {
+            handlePlayAgainFromGameOver();
+          } else {
+            if (typeof navigator !== 'undefined' && !navigator.onLine) {
+              setAdAlertPrompt({
+                isOpen: true,
+                type: 'offline',
+                title: t.offlineAdTitle,
+                message: t.offlineAdMessage,
+                onRetry: () => {
+                  setVideoAdRewardType('interstitial');
+                  setIsVideoAdOpen(true);
+                },
+              });
+              return;
+            }
+            setVideoAdRewardType('interstitial');
+            setIsVideoAdOpen(true);
+          }
+        },
+      };
+    });
+  }, [showToastMessage, t.offlineAdTitle, t.offlineAdMessage, t.adFailedToLoad, t.adBufferingTimeout, videoAdRewardType, handleReviveWatchAd, handlePlayAgainFromGameOver]);
 
   // Main game loop in canvas
   useEffect(() => {
@@ -2879,7 +2951,7 @@ export function FlappyTetrisCanvas() {
           <div className="w-full max-w-sm my-auto flex flex-col items-center py-2">
             {/* Top Quick Bar */}
             <div className="w-full max-w-xs flex items-center justify-end mb-2">
-            {/* ⚙️ Settings Button in Top-Right */}
+              {/* ⚙️ Settings Button in Top-Right */}
             <button
               id="start-screen-settings-btn"
               type="button"
@@ -3990,10 +4062,74 @@ export function FlappyTetrisCanvas() {
         t={t}
         onClose={handleCloseVideoAd}
         onRewardGranted={handleRewardGranted}
-        onNoAdAvailable={(msg) => {
-          showToastMessage(msg, 'warning', 3500);
-        }}
+        onNoAdAvailable={handleNoAdAvailable}
       />
+
+      {/* Offline / Ad Stall Timeout Alert Prompt with Retry & Close */}
+      {adAlertPrompt?.isOpen && (
+        <div
+          id="ad-alert-prompt-overlay"
+          className="fixed inset-0 z-[10005] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 animate-fadeIn"
+          style={{ touchAction: 'manipulation' }}
+        >
+          <div
+            id="ad-alert-prompt-card"
+            className="w-full max-w-sm rounded-2xl bg-slate-900/95 border p-5 shadow-2xl text-center space-y-4 animate-scaleUp"
+            style={{
+              borderColor: adAlertPrompt.type === 'offline' ? '#38bdf888' : '#f59e0b88',
+              boxShadow: adAlertPrompt.type === 'offline' ? '0 0 25px rgba(56,189,248,0.35)' : '0 0 25px rgba(245,158,11,0.35)',
+            }}
+          >
+            <div
+              className={`w-14 h-14 mx-auto rounded-full flex items-center justify-center border-2 ${
+                adAlertPrompt.type === 'offline'
+                  ? 'bg-sky-500/15 border-sky-400 text-sky-400 shadow-[0_0_20px_rgba(56,189,248,0.4)]'
+                  : 'bg-amber-500/15 border-amber-400 text-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.4)]'
+              }`}
+            >
+              {adAlertPrompt.type === 'offline' ? <WifiOff className="w-7 h-7" /> : <AlertTriangle className="w-7 h-7" />}
+            </div>
+
+            <div>
+              <h3 className="text-base font-black uppercase tracking-wider text-white mb-1.5">
+                {adAlertPrompt.title}
+              </h3>
+              <p className="text-xs text-slate-300 leading-relaxed font-medium">
+                {adAlertPrompt.message}
+              </p>
+            </div>
+
+            <div className="space-y-2 pt-1">
+              {adAlertPrompt.onRetry && (
+                <button
+                  id="ad-alert-retry-btn"
+                  type="button"
+                  onClick={() => {
+                    const retry = adAlertPrompt.onRetry;
+                    setAdAlertPrompt(null);
+                    if (retry) {
+                      retry();
+                    }
+                  }}
+                  className="w-full py-3 px-4 rounded-xl font-black text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 shadow-[0_0_20px_rgba(52,211,153,0.5)] active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>{t.offlineRetryBtn || 'Retry'}</span>
+                </button>
+              )}
+
+              <button
+                id="ad-alert-close-btn"
+                type="button"
+                onClick={() => setAdAlertPrompt(null)}
+                className="w-full py-2.5 px-4 rounded-xl border border-slate-700 hover:border-slate-500 bg-slate-950/80 text-slate-300 hover:text-white text-xs font-bold transition active:scale-95 cursor-pointer"
+              >
+                {t.offlineCloseBtn || 'Close'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
