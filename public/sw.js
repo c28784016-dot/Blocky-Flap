@@ -43,7 +43,22 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch Event: Cache-first for static assets, Network-first with cache fallback
+// Message Event: Allow app to trigger immediate skipWaiting & cache clearing on Reload
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+  if (event.data && event.data.type === 'CLEAR_CACHE') {
+    event.waitUntil(
+      caches
+        .keys()
+        .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+        .then(() => self.skipWaiting())
+    );
+  }
+});
+
+// Fetch Event: Cache-first for static assets, Network-only for version.json
 self.addEventListener('fetch', (event) => {
   const request = event.request;
 
@@ -54,6 +69,12 @@ self.addEventListener('fetch', (event) => {
 
   // Skip chrome-extension, internal, and analytics schemes
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+
+  // Always bypass cache for version.json so update checks are fresh
+  if (url.pathname.endsWith('/version.json') || url.pathname === '/version.json') {
+    event.respondWith(fetch(request, { cache: 'no-store' }));
+    return;
+  }
 
   // Stale-While-Revalidate / Cache-First strategy for application assets
   event.respondWith(

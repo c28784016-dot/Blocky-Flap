@@ -19,7 +19,11 @@ import {
   Layers,
   AlertTriangle,
   WifiOff,
+  RefreshCw,
 } from 'lucide-react';
+
+const APP_VERSION_STORAGE_KEY = 'blocky_flap_app_version';
+const APP_RELOADED_SESSION_KEY = 'blocky_flap_reloaded_version';
 import { sound } from './audio';
 import {
   CELL_SIZE,
@@ -688,7 +692,10 @@ export function FlappyTetrisCanvas() {
     onRetry?: () => void;
   } | null>(null);
 
-  // Synced dataset on document.body for clean HUD
+  // Synced dataset on document.body for clean HUD & ref for async guards
+  const gameStateRef = useRef<"START" | "PLAYING" | "PAUSED" | "GAMEOVER">(gameState);
+  gameStateRef.current = gameState;
+
   useEffect(() => {
     try {
       document.body.dataset.gameState = gameState;
@@ -696,6 +703,208 @@ export function FlappyTetrisCanvas() {
       // ignore
     }
   }, [gameState]);
+
+  // Safe optional app update check (ONLY on Title Screen or Game Over, never during gameplay)
+  const [currentAppVersion, setCurrentAppVersion] = useState<string>(() => {
+    try {
+      return localStorage.getItem(APP_VERSION_STORAGE_KEY) || "1.0.2";
+    } catch {
+      return "1.0.2";
+    }
+  });
+  const [availableUpdateVersion, setAvailableUpdateVersion] = useState<string | null>(null);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState<boolean>(false);
+  const [updateCheckMessage, setUpdateCheckMessage] = useState<string | null>(null);
+  const [isApplyingUpdate, setIsApplyingUpdate] = useState<boolean>(false);
+  const isReloadingUpdateRef = useRef<boolean>(false);
+
+  const evaluateFetchedVersion = useCallback((latestVersion: string) => {
+    let savedVersion: string | null = null;
+    let reloadedVersion: string | null = null;
+    try {
+      savedVersion = localStorage.getItem(APP_VERSION_STORAGE_KEY);
+      reloadedVersion = sessionStorage.getItem(APP_RELOADED_SESSION_KEY);
+    } catch {
+      return false;
+    }
+
+    if (!savedVersion) {
+      try {
+        localStorage.setItem(APP_VERSION_STORAGE_KEY, latestVersion);
+      } catch {
+        // ignore storage errors
+      }
+      setCurrentAppVersion(latestVersion);
+      setAvailableUpdateVersion(null);
+      return false;
+    }
+
+    setCurrentAppVersion(savedVersion);
+
+    if (savedVersion !== latestVersion) {
+      if (reloadedVersion === latestVersion) {
+        try {
+          localStorage.setItem(APP_VERSION_STORAGE_KEY, latestVersion);
+        } catch {
+          // ignore storage errors
+        }
+        setCurrentAppVersion(latestVersion);
+        setAvailableUpdateVersion(null);
+        return false;
+      }
+      setAvailableUpdateVersion(latestVersion);
+      return true;
+    } else {
+      setAvailableUpdateVersion(null);
+      return false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (gameState !== "START" && gameState !== "GAMEOVER") {
+      return;
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return;
+    }
+
+    const controller = new AbortController();
+    let isCancelled = false;
+
+    const checkForAppUpdate = async () => {
+      try {
+        const res = await fetch(`/version.json?t=${Date.now()}`, {
+          cache: "no-store",
+          headers: {
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            Pragma: "no-cache",
+          },
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+
+        const data = await res.json();
+        const latestVersion = typeof data?.version === "string" ? data.version.trim() : "";
+        if (!latestVersion || isCancelled) return;
+
+        // Never update UI or trigger anything if player entered active gameplay
+        if (gameStateRef.current !== "START" && gameStateRef.current !== "GAMEOVER") {
+          return;
+        }
+
+        evaluateFetchedVersion(latestVersion);
+      } catch {
+        // Ignore network/abort/parse errors silently so gameplay is never interrupted
+      }
+    };
+
+    checkForAppUpdate();
+
+    return () => {
+      isCancelled = true;
+      controller.abort();
+    };
+  }, [gameState, evaluateFetchedVersion]);
+
+  const handleManualCheckUpdate = useCallback(async () => {
+    if (gameStateRef.current === "PLAYING" || isCheckingUpdate) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      setUpdateCheckMessage("Offline - connect to check updates");
+      return;
+    }
+
+    setIsCheckingUpdate(true);
+    setUpdateCheckMessage(null);
+    try {
+      const res = await fetch(`/version.json?t=${Date.now()}`, {
+        cache: "no-store",
+        headers: {
+          "Cache-Control": "no-cache, no-store, must-revalidate",
+          Pragma: "no-cache",
+        },
+      });
+      if (!res.ok) {
+        setUpdateCheckMessage("Could not check updates");
+        return;
+      }
+      const data = await res.json();
+      const latestVersion = typeof data?.version === "string" ? data.version.trim() : "";
+      if (!latestVersion) {
+        setUpdateCheckMessage("Invalid version info");
+        return;
+      }
+      const hasUpdate = evaluateFetchedVersion(latestVersion);
+      if (!hasUpdate) {
+        setUpdateCheckMessage(`Up to date (v${latestVersion})`);
+      }
+    } catch {
+      setUpdateCheckMessage("Could not check updates");
+    } finally {
+      setIsCheckingUpdate(false);
+    }
+  }, [isCheckingUpdate, evaluateFetchedVersion]);
+
+  const handleApplyAppUpdate = useCallback(async () => {
+    if (isReloadingUpdateRef.current) return;
+    if (gameStateRef.current === "PLAYING") return;
+
+    isReloadingUpdateRef.current = true;
+    setIsApplyingUpdate(true);
+
+    if (availableUpdateVersion) {
+      try {
+        localStorage.setItem(APP_VERSION_STORAGE_KEY, availableUpdateVersion);
+        sessionStorage.setItem(APP_RELOADED_SESSION_KEY, availableUpdateVersion);
+      } catch {
+        // ignore storage errors
+      }
+    }
+
+    try {
+      const cleanupTasks: Promise<unknown>[] = [];
+
+      if (typeof window !== "undefined" && "caches" in window) {
+        cleanupTasks.push(
+          window.caches
+            .keys()
+            .then((keys) => Promise.all(keys.map((key) => window.caches.delete(key))))
+            .catch(() => {})
+        );
+      }
+
+      if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+        cleanupTasks.push(
+          navigator.serviceWorker
+            .getRegistrations()
+            .then((registrations) =>
+              Promise.all(
+                registrations.map(async (reg) => {
+                  try {
+                    reg.waiting?.postMessage({ type: "CLEAR_CACHE" });
+                    reg.waiting?.postMessage({ type: "SKIP_WAITING" });
+                    reg.active?.postMessage({ type: "CLEAR_CACHE" });
+                    reg.active?.postMessage({ type: "SKIP_WAITING" });
+                    await reg.update();
+                  } catch {
+                    // ignore SW errors
+                  }
+                })
+              )
+            )
+            .catch(() => {})
+        );
+      }
+
+      await Promise.race([
+        Promise.allSettled(cleanupTasks),
+        new Promise((resolve) => setTimeout(resolve, 900)),
+      ]);
+    } catch {
+      // ignore cleanup errors
+    }
+
+    window.location.reload();
+  }, [availableUpdateVersion]);
 
   // Audio background music sync
   useEffect(() => {
@@ -2969,6 +3178,26 @@ export function FlappyTetrisCanvas() {
             </button>
           </div>
 
+          {availableUpdateVersion && (
+            <div
+              id="start-update-banner"
+              className="w-full max-w-xs mb-2.5 px-3 py-1.5 rounded-xl bg-cyan-950/80 border border-cyan-400/50 shadow-lg flex items-center justify-between gap-2 animate-fadeIn"
+            >
+              <span className="text-xs font-semibold text-cyan-200 flex items-center gap-1.5 text-left">
+                <RefreshCw className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span>New update available</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleApplyAppUpdate}
+                disabled={isApplyingUpdate}
+                className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-slate-950 font-extrabold text-[11px] tracking-wide transition active:scale-95 shrink-0"
+              >
+                {isApplyingUpdate ? "..." : "Reload"}
+              </button>
+            </div>
+          )}
+
           <div className="relative mb-1">
             <h1
               className="text-3xl sm:text-4xl font-black tracking-widest uppercase"
@@ -3395,6 +3624,25 @@ export function FlappyTetrisCanvas() {
           className="absolute inset-0 w-full h-full bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-start sm:justify-center px-3.5 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center z-20 overflow-y-auto overscroll-contain animate-fadeIn"
         >
           <div className="w-full max-w-sm my-auto flex flex-col items-center py-2">
+            {availableUpdateVersion && (
+              <div
+                id="gameover-update-banner"
+                className="w-full max-w-xs mb-2.5 px-3 py-1.5 rounded-xl bg-cyan-950/80 border border-cyan-400/50 shadow-lg flex items-center justify-between gap-2 animate-fadeIn"
+              >
+                <span className="text-xs font-semibold text-cyan-200 flex items-center gap-1.5 text-left">
+                  <RefreshCw className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <span>New update available</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleApplyAppUpdate}
+                  disabled={isApplyingUpdate}
+                  className="px-2.5 py-1 rounded-lg bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-slate-950 font-extrabold text-[11px] tracking-wide transition active:scale-95 shrink-0"
+                >
+                  {isApplyingUpdate ? "..." : "Reload"}
+                </button>
+              </div>
+            )}
             <h2 className="text-3xl font-black text-rose-500 tracking-wider uppercase mb-1 drop-shadow-[0_0_15px_rgba(244,63,94,0.7)]">
             {t.gameOverTitle}
           </h2>
@@ -3991,6 +4239,54 @@ export function FlappyTetrisCanvas() {
               </button>
             </div>
 
+            {/* App Version & Updates Section */}
+            <div className="pt-2 border-t border-slate-800 space-y-1.5 text-left">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-400 flex items-center gap-1.5">
+                  <RefreshCw className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>APP VERSION</span>
+                </span>
+                <span className="text-[10px] font-mono text-cyan-400">v{currentAppVersion}</span>
+              </div>
+
+              {availableUpdateVersion ? (
+                <div
+                  id="settings-update-banner"
+                  className="w-full px-3 py-2 rounded-xl bg-cyan-950/80 border border-cyan-400/50 flex items-center justify-between gap-2"
+                >
+                  <div className="text-left">
+                    <div className="text-xs font-bold text-cyan-200">New update available</div>
+                    <div className="text-[10px] font-mono text-cyan-400">v{availableUpdateVersion}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleApplyAppUpdate}
+                    disabled={isApplyingUpdate}
+                    className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 disabled:opacity-60 text-slate-950 font-extrabold text-xs tracking-wide transition active:scale-95 shrink-0"
+                  >
+                    {isApplyingUpdate ? "..." : "Reload"}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  id="settings-check-update-btn"
+                  type="button"
+                  onClick={handleManualCheckUpdate}
+                  disabled={isCheckingUpdate}
+                  className="w-full py-1.5 px-3 rounded-xl border border-cyan-500/40 bg-cyan-950/40 hover:bg-cyan-900/50 text-cyan-300 text-xs font-bold flex items-center justify-center gap-2 transition active:scale-95 disabled:opacity-50 shadow-sm"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
+                  <span>{isCheckingUpdate ? 'Checking...' : 'Check for Updates'}</span>
+                </button>
+              )}
+
+              {!availableUpdateVersion && updateCheckMessage && (
+                <p className="text-[11px] font-mono text-slate-400 text-center pt-0.5">
+                  {updateCheckMessage}
+                </p>
+              )}
+            </div>
+
             {/* Legal & Privacy Policy Section */}
             <div className="pt-2 border-t border-slate-800 space-y-1.5 text-left">
               <div className="flex items-center justify-between">
@@ -3998,7 +4294,7 @@ export function FlappyTetrisCanvas() {
                   <Shield className="w-3.5 h-3.5 text-cyan-400" />
                   <span>{t.legalLink}</span>
                 </span>
-                <span className="text-[10px] font-mono text-cyan-400">v1.0</span>
+                <span className="text-[10px] font-mono text-cyan-400">v{currentAppVersion}</span>
               </div>
               <button
                 id="settings-legal-btn"
