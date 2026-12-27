@@ -24,7 +24,7 @@ import {
 
 const APP_VERSION_STORAGE_KEY = 'blocky_flap_app_version';
 const APP_RELOADED_SESSION_KEY = 'blocky_flap_reloaded_version';
-import { sound } from './audio';
+import { sound, BGM_TRACK_OPTIONS, BgmTrackId } from './audio';
 import {
   CELL_SIZE,
   TETROMINOES,
@@ -511,6 +511,7 @@ export function FlappyTetrisCanvas() {
   // Audio toggles and volume levels
   const [isSoundOn, setIsSoundOn] = useState<boolean>(sound.enabled);
   const [isMusicOn, setIsMusicOn] = useState<boolean>(sound.musicEnabled);
+  const [musicTrack, setMusicTrack] = useState<BgmTrackId>(() => sound.musicTrack);
   const [sfxVolume, setSfxVolume] = useState<number>(() => sound.sfxVolume);
   const [bgmVolume, setBgmVolume] = useState<number>(() => sound.bgmVolume);
 
@@ -1124,7 +1125,15 @@ export function FlappyTetrisCanvas() {
   const toggleMusic = () => {
     const next = !isMusicOn;
     sound.setMusicEnabled(next);
-    setIsMusicOn(next);
+    setIsMusicOn(sound.musicEnabled);
+    setMusicTrack(sound.musicTrack);
+    setBgmVolume(sound.bgmVolume);
+  };
+
+  const handleSelectMusicTrack = (trackId: BgmTrackId) => {
+    sound.setMusicTrack(trackId);
+    setMusicTrack(sound.musicTrack);
+    setIsMusicOn(sound.musicEnabled);
     setBgmVolume(sound.bgmVolume);
   };
 
@@ -1141,6 +1150,7 @@ export function FlappyTetrisCanvas() {
     sound.setBgmVolume(newVol);
     setBgmVolume(newVol);
     setIsMusicOn(sound.musicEnabled);
+    setMusicTrack(sound.musicTrack);
   };
 
   // Spawn obstacles
@@ -3527,16 +3537,6 @@ export function FlappyTetrisCanvas() {
                 <span>{t.legalLink}</span>
               </button>
               <span>•</span>
-              <a
-                id="start-screen-apk-download-btn"
-                href="./blocky-flap.apk"
-                download="blocky-flap.apk"
-                className="hover:text-cyan-300 transition flex items-center gap-1 underline underline-offset-2 decoration-slate-700 hover:decoration-cyan-400 font-mono"
-                title="Direct Android APK Download"
-              >
-                <span>APK</span>
-              </a>
-              <span>•</span>
               <button
                 id="start-screen-settings-link"
                 type="button"
@@ -4151,6 +4151,37 @@ export function FlappyTetrisCanvas() {
                     className="w-full accent-sky-400 cursor-pointer h-1.5 bg-slate-800 rounded-lg appearance-none"
                     aria-label="Background Music Volume"
                   />
+                </div>
+                {/* Music Track Selector */}
+                <div className="pt-1 border-t border-slate-800/80 space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
+                    <span>Music Track</span>
+                    <span className="text-sky-300 font-bold">
+                      {BGM_TRACK_OPTIONS.find((tr) => tr.id === (!isMusicOn ? 'off' : musicTrack))?.label || 'Off'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {BGM_TRACK_OPTIONS.map((track) => {
+                      const activeTrackId: BgmTrackId = !isMusicOn ? 'off' : musicTrack;
+                      const isSelected = activeTrackId === track.id;
+                      return (
+                        <button
+                          key={track.id}
+                          id={`settings-music-track-${track.id}`}
+                          type="button"
+                          onClick={() => handleSelectMusicTrack(track.id)}
+                          className={`px-2.5 py-1.5 rounded-lg border text-left transition active:scale-95 ${
+                            isSelected
+                              ? 'bg-sky-500/20 border-sky-400 text-sky-200 shadow-[0_0_10px_rgba(56,189,248,0.25)]'
+                              : 'bg-slate-950/60 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                          }`}
+                        >
+                          <div className="text-[11px] font-bold leading-tight">{track.label}</div>
+                          <div className="text-[9px] text-slate-400/90 leading-tight truncate">{track.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 

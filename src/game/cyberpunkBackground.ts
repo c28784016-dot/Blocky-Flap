@@ -1309,7 +1309,7 @@ function renderTechBlueprintBackground(
 // THEME: SUNSET 80s (Retro Synthwave)
 // Appearance: Fixed striped retro neon sun in the distance with warm atmospheric
 // gradient glow behind obstacles; deep twilight violet, amber orange, and neon pink.
-// Vanishing 3D synthwave perspective grid scrolling forward with walls.
+// Clean twilight backdrop below the mountains for maximum gameplay contrast.
 // Strictly follows Tetris wall flow; zero tracking of bird flaps.
 // ============================================================================
 function renderSunset80sBackground(
@@ -1417,39 +1417,7 @@ function renderSunset80sBackground(
   ctx.stroke();
   ctx.restore();
 
-  // 4. Lower 3D Perspective Synthwave Grid Floor
-  // Perspective lines converge toward center horizon; horizontal lines scroll forward with walls
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, horizonY, width, height - horizonY - 20);
-  ctx.clip();
-
-  // Vanishing perspective rays radiating from center horizon
-  ctx.strokeStyle = 'rgba(244, 63, 94, 0.25)';
-  ctx.lineWidth = 1.0;
-  const numRays = 16;
-  for (let r = 0; r <= numRays; r++) {
-    const targetX = (width / numRays) * r;
-    ctx.beginPath();
-    ctx.moveTo(width / 2, horizonY);
-    ctx.lineTo(targetX + (targetX - width / 2) * 2.2, height);
-    ctx.stroke();
-  }
-
-  // Forward scrolling horizontal grid rungs
-  const gridSpeed = (eng.bgScrollNear || 0) * 0.70;
-  const rungs = 12;
-  ctx.strokeStyle = 'rgba(251, 146, 60, 0.28)';
-  for (let i = 0; i < rungs; i++) {
-    const t = ((i + (gridSpeed % 30) / 30) / rungs) % 1;
-    // Non-linear perspective spacing
-    const y = horizonY + Math.pow(t, 2.2) * (height - horizonY - 20);
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-    ctx.stroke();
-  }
-  ctx.restore();
+  // 4. Clean twilight lower backdrop below mountains (perspective grid removed for crisp contrast)
 
   // 5. Glowing Retro Star Bokeh / Synthwave Embers (No floating Tetris blocks)
   const loopWidth = 460;

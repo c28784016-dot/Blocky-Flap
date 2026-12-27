@@ -3,10 +3,41 @@
  * Pure JavaScript, zero external audio files, ultra-low latency, and battery efficient.
  */
 
+export type BgmTrackId = 'off' | 'arcade_pulse' | 'neon_drift' | 'cyber_rush';
+
+export interface BgmTrackOption {
+  id: BgmTrackId;
+  label: string;
+  desc: string;
+}
+
+export const BGM_TRACK_OPTIONS: BgmTrackOption[] = [
+  { id: 'off', label: 'Off', desc: 'Mute music' },
+  { id: 'arcade_pulse', label: 'Arcade Pulse', desc: 'Classic 8-bit chiptune' },
+  { id: 'neon_drift', label: 'Neon Drift', desc: 'Smooth 80s synthwave' },
+  { id: 'cyber_rush', label: 'Cyber Rush', desc: 'Fast cyber bass' },
+];
+
+type PlayableBgmTrackId = Exclude<BgmTrackId, 'off'>;
+
+interface BgmTrackConfig {
+  bpm: number;
+  leadType: OscillatorType;
+  bassType: OscillatorType;
+  arpType: OscillatorType;
+  lead: string[];
+  bass: string[];
+  arp: string[];
+}
+
+const BGM_TRACK_STORAGE_KEY = 'blocky_flap_music_track';
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   public enabled: boolean = true;
   public musicEnabled: boolean = true;
+  public musicTrack: BgmTrackId = 'arcade_pulse';
+  private lastActiveTrack: PlayableBgmTrackId = 'arcade_pulse';
   public sfxVolume: number = 1.0;
   public bgmVolume: number = 1.0;
 
@@ -15,7 +46,6 @@ class SoundEngine {
   private bgmTimeoutId: number | null = null;
   private currentStep: number = 0;
   private nextNoteTime: number = 0;
-  private bgmMasterGain: GainNode | null = null;
   private activeBgmOscillators: OscillatorNode[] = [];
 
   constructor() {
@@ -29,12 +59,37 @@ class SoundEngine {
     }
 
     try {
+      const storedTrack = localStorage.getItem(BGM_TRACK_STORAGE_KEY);
+      if (
+        storedTrack === 'off' ||
+        storedTrack === 'arcade_pulse' ||
+        storedTrack === 'neon_drift' ||
+        storedTrack === 'cyber_rush'
+      ) {
+        this.musicTrack = storedTrack;
+        if (storedTrack !== 'off') {
+          this.lastActiveTrack = storedTrack;
+        }
+      }
+    } catch {
+      this.musicTrack = 'arcade_pulse';
+    }
+
+    try {
       const storedMusic = localStorage.getItem('blocky_flap_music');
-      if (storedMusic !== null) {
+      if (this.musicTrack === 'off') {
+        this.musicEnabled = false;
+      } else if (storedMusic !== null) {
         this.musicEnabled = storedMusic === 'true';
+        if (!this.musicEnabled) {
+          this.musicTrack = 'off';
+        }
       } else {
         // Default music state matches sound state
         this.musicEnabled = this.enabled;
+        if (!this.musicEnabled) {
+          this.musicTrack = 'off';
+        }
       }
     } catch {
       this.musicEnabled = true;
@@ -88,15 +143,61 @@ class SoundEngine {
     }
   }
 
-  public setMusicEnabled(enable: boolean) {
-    this.musicEnabled = enable;
-    if (enable && this.bgmVolume <= 0) {
+  public setMusicTrack(trackId: BgmTrackId) {
+    if (trackId === 'off') {
+      this.musicTrack = 'off';
+      this.musicEnabled = false;
+      try {
+        localStorage.setItem(BGM_TRACK_STORAGE_KEY, 'off');
+        localStorage.setItem('blocky_flap_music', 'false');
+      } catch {
+        // ignore
+      }
+      this.pauseBgm();
+      return;
+    }
+
+    this.lastActiveTrack = trackId;
+    this.musicTrack = trackId;
+    this.musicEnabled = true;
+    if (this.bgmVolume <= 0) {
       this.bgmVolume = 1.0;
       try {
         localStorage.setItem('blocky_flap_bgm_volume', '1');
       } catch {}
     }
+
     try {
+      localStorage.setItem(BGM_TRACK_STORAGE_KEY, trackId);
+      localStorage.setItem('blocky_flap_music', 'true');
+    } catch {
+      // ignore
+    }
+
+    this.currentStep = 0;
+    if (this.isBgmPlaying) {
+      this.pauseBgm();
+      this.resumeBgm();
+    } else {
+      this.playTrackPreview(trackId);
+    }
+  }
+
+  public setMusicEnabled(enable: boolean) {
+    this.musicEnabled = enable;
+    if (!enable) {
+      this.musicTrack = 'off';
+    } else {
+      this.musicTrack = this.lastActiveTrack;
+      if (this.bgmVolume <= 0) {
+        this.bgmVolume = 1.0;
+        try {
+          localStorage.setItem('blocky_flap_bgm_volume', '1');
+        } catch {}
+      }
+    }
+    try {
+      localStorage.setItem(BGM_TRACK_STORAGE_KEY, this.musicTrack);
       localStorage.setItem('blocky_flap_music', enable ? 'true' : 'false');
     } catch {
       // ignore
@@ -130,10 +231,12 @@ class SoundEngine {
     this.bgmVolume = clamped;
     if (clamped === 0) {
       this.musicEnabled = false;
+      this.musicTrack = 'off';
       this.pauseBgm();
     } else {
       const wasDisabled = !this.musicEnabled;
       this.musicEnabled = true;
+      this.musicTrack = this.lastActiveTrack;
       if (wasDisabled && this.isBgmPlaying) {
         this.resumeBgm();
       }
@@ -141,62 +244,127 @@ class SoundEngine {
     try {
       localStorage.setItem('blocky_flap_bgm_volume', clamped.toString());
       localStorage.setItem('blocky_flap_music', this.musicEnabled ? 'true' : 'false');
+      localStorage.setItem(BGM_TRACK_STORAGE_KEY, this.musicTrack);
     } catch {}
   }
 
   /**
    * =========================================================================
-   * 8-BIT RETRO CHIPTUNE BACKGROUND MUSIC ENGINE (Pure Web Audio API)
+   * MULTI-TRACK 8-BIT / SYNTHWAVE BACKGROUND MUSIC ENGINE (Pure Web Audio API)
    * =========================================================================
-   * - Lead Melody: Vintage 12.5% / 25% pulse-style square wave with quick decay.
-   * - Bass Line: Deep retro triangle wave providing energetic arcade groove.
-   * - Arpeggio / Harmonic Counterpoint: Light square pulse chords.
-   * - Smooth tempo: 132 BPM, 16-step measures, looped infinitely.
    */
-  private static readonly BPM = 136;
-  private static readonly SEC_PER_BEAT = 60 / SoundEngine.BPM; // ~0.441s
-  private static readonly STEP_DURATION = SoundEngine.SEC_PER_BEAT / 2; // 8th note ~0.220s
+  private getActiveTrackConfig(): BgmTrackConfig {
+    const id: PlayableBgmTrackId =
+      this.musicTrack === 'off' ? this.lastActiveTrack : this.musicTrack;
+    return SoundEngine.TRACKS[id] || SoundEngine.TRACKS.arcade_pulse;
+  }
+
+  private getStepDuration(bpm: number): number {
+    return 60 / bpm / 2; // 8th note duration
+  }
 
   // Note frequency definitions (Hz)
   private static readonly FREQS: Record<string, number> = {
-    C2: 65.41, D2: 73.42, E2: 82.41, F2: 87.31, G2: 98.00, A2: 110.00, B2: 123.47,
-    C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, A3: 220.00, B3: 246.94,
-    C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00, A4: 440.00, B4: 493.88,
-    C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.00, B5: 987.77,
+    C2: 65.41, D2: 73.42, Eb2: 77.78, E2: 82.41, F2: 87.31, 'F#2': 92.50, G2: 98.00, Ab2: 103.83, A2: 110.00, Bb2: 116.54, B2: 123.47,
+    C3: 130.81, D3: 146.83, Eb3: 155.56, E3: 164.81, F3: 174.61, 'F#3': 185.00, G3: 196.00, Ab3: 207.65, A3: 220.00, Bb3: 233.08, B3: 246.94,
+    C4: 261.63, D4: 293.66, Eb4: 311.13, E4: 329.63, F4: 349.23, 'F#4': 369.99, G4: 392.00, Ab4: 415.30, A4: 440.00, Bb4: 466.16, B4: 493.88,
+    C5: 523.25, D5: 587.33, Eb5: 622.25, E5: 659.25, F5: 698.46, 'F#5': 739.99, G5: 783.99, Ab5: 830.61, A5: 880.00, Bb5: 932.33, B5: 987.77,
     REST: 0,
   };
 
-  // 32-step cheerful arcade melody loop inspired by classic falling block chiptunes
-  private static readonly LEAD_PATTERN: string[] = [
-    // Phrase 1 (8 steps)
-    'E4', 'B3', 'C4', 'D4', 'C4', 'B3', 'A3', 'REST',
-    // Phrase 2 (8 steps)
-    'A3', 'C4', 'E4', 'D4', 'C4', 'B3', 'REST', 'C4',
-    // Phrase 3 (8 steps)
-    'D4', 'E4', 'C4', 'A3', 'A3', 'REST', 'D4', 'F4',
-    // Phrase 4 (8 steps)
-    'A4', 'G4', 'F4', 'E4', 'C4', 'E4', 'D4', 'REST',
-  ];
+  private static readonly TRACKS: Record<PlayableBgmTrackId, BgmTrackConfig> = {
+    arcade_pulse: {
+      bpm: 136,
+      leadType: 'square',
+      bassType: 'triangle',
+      arpType: 'square',
+      lead: [
+        'E4', 'B3', 'C4', 'D4', 'C4', 'B3', 'A3', 'REST',
+        'A3', 'C4', 'E4', 'D4', 'C4', 'B3', 'REST', 'C4',
+        'D4', 'E4', 'C4', 'A3', 'A3', 'REST', 'D4', 'F4',
+        'A4', 'G4', 'F4', 'E4', 'C4', 'E4', 'D4', 'REST',
+      ],
+      bass: [
+        'E2', 'REST', 'E3', 'REST', 'E2', 'REST', 'E3', 'REST',
+        'A2', 'REST', 'A3', 'REST', 'A2', 'REST', 'A3', 'REST',
+        'D2', 'REST', 'D3', 'REST', 'D2', 'REST', 'D3', 'REST',
+        'E2', 'REST', 'E3', 'REST', 'A2', 'REST', 'E2', 'REST',
+      ],
+      arp: [
+        'B4', 'E5', 'B4', 'E5', 'C5', 'E5', 'C5', 'E5',
+        'C5', 'A5', 'C5', 'A5', 'B4', 'G5', 'B4', 'G5',
+        'F4', 'D5', 'F4', 'D5', 'E4', 'C5', 'E4', 'C5',
+        'D4', 'B4', 'D4', 'B4', 'C4', 'A4', 'B4', 'E5',
+      ],
+    },
+    neon_drift: {
+      bpm: 118,
+      leadType: 'triangle',
+      bassType: 'sawtooth',
+      arpType: 'sine',
+      lead: [
+        'C4', 'REST', 'Eb4', 'G4', 'Bb4', 'REST', 'G4', 'Eb4',
+        'Ab3', 'REST', 'C4', 'Eb4', 'G4', 'REST', 'Eb4', 'REST',
+        'Bb3', 'REST', 'D4', 'F4', 'Ab4', 'REST', 'F4', 'D4',
+        'G4', 'F4', 'Eb4', 'D4', 'C4', 'REST', 'G3', 'REST',
+      ],
+      bass: [
+        'C2', 'C3', 'C2', 'C3', 'C2', 'C3', 'C2', 'C3',
+        'Ab2', 'Ab3', 'Ab2', 'Ab3', 'Ab2', 'Ab3', 'Ab2', 'Ab3',
+        'Bb2', 'Bb3', 'Bb2', 'Bb3', 'Bb2', 'Bb3', 'Bb2', 'Bb3',
+        'G2', 'G3', 'G2', 'G3', 'G2', 'G3', 'G2', 'REST',
+      ],
+      arp: [
+        'G4', 'C5', 'Eb5', 'C5', 'G4', 'C5', 'Eb5', 'C5',
+        'Eb4', 'Ab4', 'C5', 'Ab4', 'Eb4', 'Ab4', 'C5', 'Ab4',
+        'F4', 'Bb4', 'D5', 'Bb4', 'F4', 'Bb4', 'D5', 'Bb4',
+        'D4', 'G4', 'B4', 'G4', 'C4', 'Eb4', 'G4', 'C5',
+      ],
+    },
+    cyber_rush: {
+      bpm: 150,
+      leadType: 'square',
+      bassType: 'triangle',
+      arpType: 'square',
+      lead: [
+        'E4', 'E4', 'G4', 'A4', 'B4', 'REST', 'A4', 'G4',
+        'F#4', 'REST', 'D4', 'F#4', 'A4', 'G4', 'F#4', 'E4',
+        'C4', 'E4', 'G4', 'B4', 'A4', 'REST', 'G4', 'E4',
+        'F#4', 'G4', 'A4', 'B4', 'E5', 'REST', 'B4', 'REST',
+      ],
+      bass: [
+        'E2', 'E2', 'E3', 'E2', 'E2', 'E3', 'E2', 'E3',
+        'D2', 'D2', 'D3', 'D2', 'D2', 'D3', 'D2', 'D3',
+        'C2', 'C2', 'C3', 'C2', 'C2', 'C3', 'C2', 'C3',
+        'B2', 'B2', 'B3', 'B2', 'E2', 'G2', 'B2', 'E3',
+      ],
+      arp: [
+        'B4', 'E5', 'G5', 'E5', 'B4', 'E5', 'G5', 'E5',
+        'A4', 'D5', 'F#5', 'D5', 'A4', 'D5', 'F#5', 'D5',
+        'G4', 'C5', 'E5', 'C5', 'G4', 'C5', 'E5', 'C5',
+        'F#4', 'B4', 'D5', 'B4', 'G4', 'B4', 'E5', 'B4',
+      ],
+    },
+  };
 
-  // 32-step rhythmic bouncy bassline (Triangle Wave)
-  private static readonly BASS_PATTERN: string[] = [
-    'E2', 'REST', 'E3', 'REST', 'E2', 'REST', 'E3', 'REST',
-    'A2', 'REST', 'A3', 'REST', 'A2', 'REST', 'A3', 'REST',
-    'D2', 'REST', 'D3', 'REST', 'D2', 'REST', 'D3', 'REST',
-    'E2', 'REST', 'E3', 'REST', 'A2', 'REST', 'E2', 'REST',
-  ];
+  private playTrackPreview(trackId: PlayableBgmTrackId) {
+    if (!this.musicEnabled) return;
+    this.initContext();
+    if (!this.ctx) return;
 
-  // 32-step arpeggio accent channel (Crisp high pulse)
-  private static readonly ARP_PATTERN: string[] = [
-    'B4', 'E5', 'B4', 'E5', 'C5', 'E5', 'C5', 'E5',
-    'C5', 'A5', 'C5', 'A5', 'B4', 'G5', 'B4', 'G5',
-    'F4', 'D5', 'F4', 'D5', 'E4', 'C5', 'E4', 'C5',
-    'D4', 'B4', 'D4', 'B4', 'C4', 'A4', 'B4', 'E5',
-  ];
+    const cfg = SoundEngine.TRACKS[trackId];
+    if (!cfg) return;
+    const stepDur = this.getStepDuration(cfg.bpm);
+    const now = this.ctx.currentTime + 0.02;
+
+    for (let i = 0; i < 4; i++) {
+      this.playBgmStepWithConfig(cfg, i, now + i * stepDur, stepDur);
+    }
+  }
 
   public startBgm() {
     this.isBgmPlaying = true;
-    if (!this.musicEnabled) return;
+    if (!this.musicEnabled || this.musicTrack === 'off') return;
 
     this.initContext();
     if (!this.ctx) return;
@@ -229,7 +397,7 @@ class SoundEngine {
   }
 
   public resumeBgm() {
-    if (!this.isBgmPlaying || !this.musicEnabled) return;
+    if (!this.isBgmPlaying || !this.musicEnabled || this.musicTrack === 'off') return;
     this.initContext();
     if (!this.ctx) return;
 
@@ -249,43 +417,50 @@ class SoundEngine {
   }
 
   private scheduleBgmLoop = () => {
-    if (!this.isBgmPlaying || !this.musicEnabled || !this.ctx) return;
+    if (!this.isBgmPlaying || !this.musicEnabled || this.musicTrack === 'off' || !this.ctx) return;
 
+    const cfg = this.getActiveTrackConfig();
+    const stepDur = this.getStepDuration(cfg.bpm);
     const lookAheadTime = 0.15; // Schedule 150ms in advance
     const now = this.ctx.currentTime;
 
     while (this.nextNoteTime < now + lookAheadTime) {
-      this.playBgmStep(this.currentStep, this.nextNoteTime);
-      this.currentStep = (this.currentStep + 1) % SoundEngine.LEAD_PATTERN.length;
-      this.nextNoteTime += SoundEngine.STEP_DURATION;
+      this.playBgmStepWithConfig(cfg, this.currentStep, this.nextNoteTime, stepDur);
+      this.currentStep = (this.currentStep + 1) % cfg.lead.length;
+      this.nextNoteTime += stepDur;
     }
 
     // Run scheduler check every 40ms
     this.bgmTimeoutId = window.setTimeout(this.scheduleBgmLoop, 40);
   };
 
-  private playBgmStep(step: number, time: number) {
+  private playBgmStepWithConfig(
+    cfg: BgmTrackConfig,
+    step: number,
+    time: number,
+    stepDur: number
+  ) {
     if (!this.ctx || !this.musicEnabled) return;
 
-    const leadNote = SoundEngine.LEAD_PATTERN[step];
-    const bassNote = SoundEngine.BASS_PATTERN[step];
-    const arpNote = SoundEngine.ARP_PATTERN[step];
+    const leadNote = cfg.lead[step];
+    const bassNote = cfg.bass[step];
+    const arpNote = cfg.arp[step];
 
     const leadFreq = SoundEngine.FREQS[leadNote] || 0;
     const bassFreq = SoundEngine.FREQS[bassNote] || 0;
     const arpFreq = SoundEngine.FREQS[arpNote] || 0;
 
-    // 1. LEAD VOICE (Square wave - mellow chiptune pulse)
+    // 1. LEAD VOICE
     if (leadFreq > 0) {
       try {
         const leadOsc = this.ctx.createOscillator();
         const leadGain = this.ctx.createGain();
-        leadOsc.type = 'square';
+        leadOsc.type = cfg.leadType;
         leadOsc.frequency.setValueAtTime(leadFreq, time);
 
-        // Gentle volume so sound effects punch clearly over the music
-        const dur = SoundEngine.STEP_DURATION * 0.85;
-        leadGain.gain.setValueAtTime(0.045 * this.bgmVolume, time);
+        const dur = stepDur * 0.85;
+        const baseGain = cfg.leadType === 'triangle' ? 0.08 : 0.045;
+        leadGain.gain.setValueAtTime(baseGain * this.bgmVolume, time);
         leadGain.gain.exponentialRampToValueAtTime(0.001, time + dur);
 
         leadOsc.connect(leadGain);
@@ -300,16 +475,17 @@ class SoundEngine {
       }
     }
 
-    // 2. BASS VOICE (Triangle wave - warm, punchy 8-bit foundation)
+    // 2. BASS VOICE
     if (bassFreq > 0) {
       try {
         const bassOsc = this.ctx.createOscillator();
         const bassGain = this.ctx.createGain();
-        bassOsc.type = 'triangle';
+        bassOsc.type = cfg.bassType;
         bassOsc.frequency.setValueAtTime(bassFreq, time);
 
-        const dur = SoundEngine.STEP_DURATION * 0.90;
-        bassGain.gain.setValueAtTime(0.09 * this.bgmVolume, time);
+        const dur = stepDur * 0.9;
+        const baseGain = cfg.bassType === 'sawtooth' ? 0.055 : 0.09;
+        bassGain.gain.setValueAtTime(baseGain * this.bgmVolume, time);
         bassGain.gain.exponentialRampToValueAtTime(0.002, time + dur);
 
         bassOsc.connect(bassGain);
@@ -324,15 +500,15 @@ class SoundEngine {
       }
     }
 
-    // 3. ARPEGGIO / ACCENT (Subtle high shimmer every alternating step)
+    // 3. ARPEGGIO / ACCENT
     if (arpFreq > 0 && step % 2 === 1) {
       try {
         const arpOsc = this.ctx.createOscillator();
         const arpGain = this.ctx.createGain();
-        arpOsc.type = 'square';
+        arpOsc.type = cfg.arpType;
         arpOsc.frequency.setValueAtTime(arpFreq, time);
 
-        const dur = SoundEngine.STEP_DURATION * 0.40;
+        const dur = stepDur * 0.4;
         arpGain.gain.setValueAtTime(0.018 * this.bgmVolume, time);
         arpGain.gain.exponentialRampToValueAtTime(0.001, time + dur);
 
