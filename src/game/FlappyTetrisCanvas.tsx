@@ -1618,7 +1618,7 @@ export function FlappyTetrisCanvas() {
       return {
         isOpen: true,
         type: isOffline ? 'offline' : 'error',
-        title: isOffline ? t.offlineAdTitle : (t.adFailedToLoad || 'Ad Failed to Load'),
+        title: isOffline ? (t.offlineAdTitle || 'No internet connection') : 'Ad failed to load',
         message: msg || t.adBufferingTimeout,
         onRetry: () => {
           if (videoAdRewardType === 'revive') {

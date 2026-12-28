@@ -21,8 +21,6 @@ import {
   MAX_REWARD_DURATION_CAP,
 } from './vastFetcher';
 
-const LOCAL_FALLBACK_VIDEO_URL = '/assets/backgrounds/tetris_loop.mp4';
-
 interface RewardedAdVideoModalProps {
   isOpen: boolean;
   rewardType: 'revive' | 'playAgain' | 'interstitial';
@@ -67,15 +65,19 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const pingedUrlsRef = useRef<Set<string>>(new Set());
   const stallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const watchdogIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastCurrentTimeRef = useRef<number>(-1);
+  const lastProgressAtRef = useRef<number>(Date.now());
   const requestIdRef = useRef<number>(0);
   const isOpenRef = useRef<boolean>(isOpen);
   const wasOpenRef = useRef<boolean>(false);
-  const hasFallenBackRef = useRef<boolean>(false);
   const hasReportedErrorRef = useRef<boolean>(false);
   const canClaimRef = useRef<boolean>(false);
+  const requiresUserTapRef = useRef<boolean>(false);
 
   isOpenRef.current = isOpen;
   canClaimRef.current = canClaim;
+  requiresUserTapRef.current = requiresUserTap;
 
   // Keep refs to incoming callbacks/props so effects never re-fire on parent re-renders
   const tRef = useRef(t);
@@ -96,6 +98,18 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
     }
   }, []);
 
+  const abortVideoStream = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    try {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const reportFailure = useCallback(
     (message: string, isOffline = false) => {
       if (hasReportedErrorRef.current || !isOpenRef.current) return;
@@ -103,23 +117,16 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
       clearStallTimer();
       setIsBuffering(false);
       setLoading(false);
-
-      if (videoRef.current) {
-        try {
-          videoRef.current.pause();
-        } catch {
-          // ignore
-        }
-      }
+      abortVideoStream();
 
       if (onNoAdAvailableRef.current) {
-        // Parent closes modal and displays Retry/Close dialog cleanly
+        // Parent closes modal and displays "Ad failed to load" + Retry/Close dialog cleanly
         onNoAdAvailableRef.current(message);
       } else {
         setStallError({ isError: true, message, isOffline });
       }
     },
-    [clearStallTimer]
+    [abortVideoStream, clearStallTimer]
   );
 
   // Ping tracking URLs safely
@@ -133,18 +140,47 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
     }
   }, []);
 
-  // Start 12-second stall/buffering timer
-  const startStallTimer = useCallback(() => {
-    clearStallTimer();
-    stallTimerRef.current = setTimeout(() => {
-      console.warn(`[VAST Ad] Buffering / stall timeout reached (${BUFFERING_STALL_TIMEOUT_MS / 1000}s). Aborting playback.`);
-      const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
-      const failMsg = isOffline
-        ? tRef.current.offlineAdMessage || 'No internet connection'
-        : tRef.current.adBufferingTimeout || 'Ad failed to load (buffering timed out). Please check your connection and try again.';
-      reportFailure(failMsg, isOffline);
-    }, BUFFERING_STALL_TIMEOUT_MS);
-  }, [clearStallTimer, reportFailure]);
+  const triggerStallTimeoutFailure = useCallback(() => {
+    if (hasReportedErrorRef.current || !isOpenRef.current || canClaimRef.current) return;
+    console.warn(`[VAST Ad] Buffering / no currentTime progress timeout reached (${BUFFERING_STALL_TIMEOUT_MS / 1000}s). Aborting video stream.`);
+    const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+    const failMsg = isOffline
+      ? tRef.current.offlineAdMessage || 'No internet connection'
+      : tRef.current.adBufferingTimeout || 'Ad failed to load (buffering timed out). Please try again.';
+    reportFailure(failMsg, isOffline);
+  }, [reportFailure]);
+
+  // Reset stallTimer (pass markProgress=true only on real currentTime advance or fresh stream start)
+  const resetStallTimer = useCallback(
+    (markProgress = true) => {
+      if (canClaimRef.current || hasReportedErrorRef.current || !isOpenRef.current) {
+        clearStallTimer();
+        return;
+      }
+      clearStallTimer();
+      if (markProgress) {
+        lastProgressAtRef.current = Date.now();
+      }
+      stallTimerRef.current = setTimeout(() => {
+        triggerStallTimeoutFailure();
+      }, BUFFERING_STALL_TIMEOUT_MS);
+    },
+    [clearStallTimer, triggerStallTimeoutFailure]
+  );
+
+  // Start stallTimer on waiting/stalled/suspend WITHOUT pushing back an already active timer
+  const ensureStallTimer = useCallback(() => {
+    if (canClaimRef.current || hasReportedErrorRef.current || !isOpenRef.current || requiresUserTapRef.current) {
+      return;
+    }
+    if (stallTimerRef.current === null) {
+      const elapsedSinceProgress = Date.now() - lastProgressAtRef.current;
+      const remainingMs = Math.max(0, BUFFERING_STALL_TIMEOUT_MS - elapsedSinceProgress);
+      stallTimerRef.current = setTimeout(() => {
+        triggerStallTimeoutFailure();
+      }, remainingMs);
+    }
+  }, [triggerStallTimeoutFailure]);
 
   // 1. CAP VIDEO DURATION (Max 30s Cap):
   // Even if raw video creative is 116s or longer, cap effective duration at MAX_REWARD_DURATION_CAP (30s)
@@ -160,11 +196,9 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
         const remainingTime = Math.max(0, Math.ceil(cappedDur - video.currentTime));
         setSecondsRemaining((prev) => (prev === remainingTime ? prev : remainingTime));
         setHasMetadata(true);
-        setIsBuffering(false);
-        clearStallTimer();
       }
     },
-    [clearStallTimer]
+    []
   );
 
   // Callback ref to configure mobile attributes without calling setState synchronously during commit
@@ -189,28 +223,29 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
         });
       }
 
-      console.log('[VAST Ad] Video configured: preload=auto, playsinline, muted=true, 30s max cap enabled');
+      console.log('[VAST Ad] Video configured: preload=auto, playsinline, muted=true, 12s stall watchdog enabled');
 
       const playPromise = video.play();
       if (playPromise !== undefined) {
         playPromise
           .then(() => {
             if (videoRef.current !== video || !isOpenRef.current) return;
-            console.log('[VAST Ad] Autoplay started successfully');
+            console.log('[VAST Ad] Autoplay started');
+            requiresUserTapRef.current = false;
             setRequiresUserTap(false);
-            setIsBuffering(false);
-            clearStallTimer();
+            ensureStallTimer();
           })
           .catch((err) => {
             if (videoRef.current !== video || !isOpenRef.current) return;
             console.warn('[VAST Ad] Autoplay blocked by browser policy (user tap required):', err);
+            requiresUserTapRef.current = true;
             setRequiresUserTap(true);
             setIsBuffering(false);
             clearStallTimer();
           });
       }
     },
-    [clearStallTimer, handleLoadedMetadata]
+    [clearStallTimer, ensureStallTimer, handleLoadedMetadata]
   );
 
   // Direct user gesture play trigger executed synchronously on click
@@ -223,9 +258,10 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
     if (!video) return;
 
     console.log('[VAST Ad] TAP TO PLAY clicked - executing video.load() and video.play() synchronously');
+    requiresUserTapRef.current = false;
     setIsBuffering(true);
     setRequiresUserTap(false);
-    startStallTimer();
+    resetStallTimer();
 
     video.setAttribute('playsinline', '');
     video.setAttribute('webkit-playsinline', '');
@@ -241,66 +277,54 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
         playPromise
           .then(() => {
             if (videoRef.current !== video || !isOpenRef.current) return;
-            console.log('[VAST Ad] video.play() stream started successfully');
-            setIsBuffering(false);
-            clearStallTimer();
+            console.log('[VAST Ad] video.play() stream started');
+            ensureStallTimer();
           })
           .catch((err) => {
             if (videoRef.current !== video || !isOpenRef.current) return;
             console.error('[VAST Ad] video.play() failed on TAP TO PLAY:', err);
-            const failMsg = tRef.current.adFailedToLoad || 'Ad failed to load. Please try again.';
-            reportFailure(failMsg, typeof navigator !== 'undefined' && !navigator.onLine);
+            const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+            const failMsg = isOffline
+              ? tRef.current.offlineAdMessage || 'No internet connection'
+              : tRef.current.adFailedToLoad || 'Ad failed to load. Please try again.';
+            reportFailure(failMsg, isOffline);
           });
       }
     } catch (err) {
       console.error('[VAST Ad] Error in video.load() or video.play():', err);
-      const failMsg = tRef.current.adFailedToLoad || 'Ad failed to load. Please try again.';
-      reportFailure(failMsg, typeof navigator !== 'undefined' && !navigator.onLine);
+      const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+      const failMsg = isOffline
+        ? tRef.current.offlineAdMessage || 'No internet connection'
+        : tRef.current.adFailedToLoad || 'Ad failed to load. Please try again.';
+      reportFailure(failMsg, isOffline);
     }
   };
 
-  // Single guarded video error handler (no duplicate video.onerror assignment)
+  // Single guarded video error handler
   const handleVideoError = useCallback(
     (e: React.SyntheticEvent<HTMLVideoElement, Event>) => {
+      if (hasReportedErrorRef.current || !isOpenRef.current) return;
       const video = e.currentTarget;
       const currentSrc = video?.currentSrc || video?.src || '';
       console.error('[VAST Ad] Video element error encountered:', video?.error, 'on source:', currentSrc);
 
-      // Single self-healing fallback if an external ad stream fails
-      if (!hasFallenBackRef.current && currentSrc && !currentSrc.includes('tetris_loop.mp4')) {
-        hasFallenBackRef.current = true;
-        console.warn('[VAST Ad] Recovering via local safe sample video fallback...');
-        startStallTimer();
-        setAdData((prev) =>
-          prev
-            ? {
-                ...prev,
-                videoUrl: LOCAL_FALLBACK_VIDEO_URL,
-                clickThrough: undefined,
-                mode: 'test',
-              }
-            : {
-                success: true,
-                videoUrl: LOCAL_FALLBACK_VIDEO_URL,
-                duration: 15,
-                mode: 'test',
-              }
-        );
-        return;
-      }
-
-      const failMsg = tRef.current.adFailedToLoad || 'Ad failed to load. Please try again.';
-      reportFailure(failMsg, typeof navigator !== 'undefined' && !navigator.onLine);
+      const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+      const failMsg = isOffline
+        ? tRef.current.offlineAdMessage || 'No internet connection'
+        : tRef.current.adFailedToLoad || 'Ad failed to load. Please try again.';
+      reportFailure(failMsg, isOffline);
     },
-    [reportFailure, startStallTimer]
+    [reportFailure]
   );
 
   // Core VAST ad loader with request cancellation, 12s stall guard & offline check
   const loadVastAd = useCallback(async () => {
     const reqId = ++requestIdRef.current;
-    hasFallenBackRef.current = false;
     hasReportedErrorRef.current = false;
     canClaimRef.current = false;
+    requiresUserTapRef.current = false;
+    lastCurrentTimeRef.current = -1;
+    lastProgressAtRef.current = Date.now();
 
     clearStallTimer();
     setStallError(null);
@@ -322,7 +346,7 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
       return;
     }
 
-    startStallTimer();
+    resetStallTimer();
 
     try {
       const data = await fetchVastVideoAd(adModeRef.current);
@@ -346,6 +370,8 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
       }
 
       console.log('[VAST Ad] Valid MediaFile found:', url);
+      lastCurrentTimeRef.current = -1;
+      resetStallTimer();
       setAdData(data);
       setLoading(false);
 
@@ -356,20 +382,25 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
     } catch (err) {
       if (reqId !== requestIdRef.current || !isOpenRef.current) return;
       console.error('[VAST Ad] Fetch error:', err);
-      const failMsg = tRef.current.adFailedToLoad || 'Ad failed to load. Please try again.';
-      reportFailure(failMsg, typeof navigator !== 'undefined' && !navigator.onLine);
+      const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+      const failMsg = isOffline
+        ? tRef.current.offlineAdMessage || 'No internet connection'
+        : tRef.current.adFailedToLoad || 'Ad failed to load. Please try again.';
+      reportFailure(failMsg, isOffline);
     }
-  }, [clearStallTimer, reportFailure, sendPing, startStallTimer]);
+  }, [clearStallTimer, reportFailure, resetStallTimer, sendPing]);
 
   // Fetch VAST ad metadata strictly when isOpen or adMode changes
   useEffect(() => {
     if (!isOpen) {
       requestIdRef.current++;
       clearStallTimer();
+      abortVideoStream();
       if (wasOpenRef.current) {
         wasOpenRef.current = false;
-        hasFallenBackRef.current = false;
         hasReportedErrorRef.current = false;
+        requiresUserTapRef.current = false;
+        lastCurrentTimeRef.current = -1;
         setLoading(true);
         setAdData(null);
         setStallError(null);
@@ -391,24 +422,83 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
     return () => {
       requestIdRef.current++;
       clearStallTimer();
+      abortVideoStream();
     };
-  }, [isOpen, adMode, loadVastAd, clearStallTimer]);
+  }, [isOpen, adMode, loadVastAd, clearStallTimer, abortVideoStream]);
 
-  // 2. ACCURATE COUNTDOWN & 30-SECOND MAX REWARD DURATION CAP:
+  // Watchdog: enforce 12s currentTime progress deadline & instant offline detection while modal is open
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleOffline = () => {
+      if (!isOpenRef.current || hasReportedErrorRef.current || canClaimRef.current) return;
+      console.warn('[VAST Ad] Browser went offline while ad modal was open. Aborting video stream.');
+      const offMsg = tRef.current.offlineAdMessage || 'No internet connection';
+      reportFailure(offMsg, true);
+    };
+
+    window.addEventListener('offline', handleOffline);
+
+    watchdogIntervalRef.current = setInterval(() => {
+      if (!isOpenRef.current || hasReportedErrorRef.current || canClaimRef.current) return;
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        handleOffline();
+        return;
+      }
+
+      if (requiresUserTapRef.current) return;
+
+      const video = videoRef.current;
+      if (video && video.currentTime > lastCurrentTimeRef.current + 0.01) {
+        lastCurrentTimeRef.current = video.currentTime;
+        lastProgressAtRef.current = Date.now();
+        return;
+      }
+
+      const elapsedSinceProgress = Date.now() - lastProgressAtRef.current;
+      if (elapsedSinceProgress >= BUFFERING_STALL_TIMEOUT_MS) {
+        triggerStallTimeoutFailure();
+      }
+    }, 1000);
+
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      if (watchdogIntervalRef.current !== null) {
+        clearInterval(watchdogIntervalRef.current);
+        watchdogIntervalRef.current = null;
+      }
+    };
+  }, [isOpen, reportFailure, triggerStallTimeoutFailure]);
+
+  // 2. ACCURATE COUNTDOWN, PROGRESS WATCHDOG & 30-SECOND MAX REWARD DURATION CAP:
   const handleTimeUpdate = () => {
-    clearStallTimer();
-
     const video = videoRef.current;
-    if (!video || !video.duration || isNaN(video.duration) || !isFinite(video.duration) || video.duration <= 0) {
+    if (!video || !isOpenRef.current || hasReportedErrorRef.current) {
       return;
     }
 
     const current = video.currentTime;
+
+    // Reset stallTimer ONLY when currentTime actually advances
+    if (current > lastCurrentTimeRef.current + 0.01) {
+      lastCurrentTimeRef.current = current;
+      setIsBuffering(false);
+      resetStallTimer();
+    } else {
+      ensureStallTimer();
+    }
+
+    if (!video.duration || isNaN(video.duration) || !isFinite(video.duration) || video.duration <= 0) {
+      return;
+    }
+
     const cappedDur = Math.min(video.duration, MAX_REWARD_DURATION_CAP);
 
     if (current >= cappedDur || current >= MAX_REWARD_DURATION_CAP) {
       if (!canClaimRef.current) {
         canClaimRef.current = true;
+        clearStallTimer();
         console.log(`[VAST Ad] Max reward duration (${MAX_REWARD_DURATION_CAP}s) reached! Reward unlocked.`);
         setCanClaim(true);
         setSecondsRemaining(0);
@@ -443,7 +533,7 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
   };
 
   const handleVideoPlay = () => {
-    clearStallTimer();
+    ensureStallTimer();
     if (adData?.trackingEvents?.start) {
       adData.trackingEvents.start.forEach((u) => sendPing(u));
     }
@@ -605,7 +695,7 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
               {stallError.isOffline ? <WifiOff className="w-8 h-8" /> : <AlertTriangle className="w-8 h-8" />}
             </div>
             <h3 className="text-base sm:text-lg font-black text-white uppercase tracking-wider mb-2">
-              {stallError.isOffline ? t.offlineAdTitle : (t.adFailedToLoad || 'Ad Failed to Load')}
+              {stallError.isOffline ? t.offlineAdTitle : 'Ad failed to load'}
             </h3>
             <p className="text-xs text-slate-300 mb-6 max-w-xs leading-relaxed font-medium">
               {stallError.message}
@@ -617,7 +707,7 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
                 className="w-full py-3 px-5 rounded-2xl font-black text-xs uppercase tracking-wider text-slate-950 bg-gradient-to-r from-emerald-400 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 shadow-[0_0_20px_rgba(52,211,153,0.5)] active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
-                <span>{t.offlineRetryBtn || 'Retry Ad'}</span>
+                <span>{t.offlineRetryBtn || 'Retry'}</span>
               </button>
               <button
                 type="button"
@@ -645,24 +735,34 @@ export const RewardedAdVideoModal: React.FC<RewardedAdVideoModalProps> = ({
               onPlay={handleVideoPlay}
               onWaiting={() => {
                 setIsBuffering(true);
-                startStallTimer();
+                ensureStallTimer();
               }}
               onStalled={() => {
                 setIsBuffering(true);
-                startStallTimer();
+                ensureStallTimer();
+              }}
+              onSuspend={() => {
+                if (!canClaimRef.current && !requiresUserTapRef.current) {
+                  ensureStallTimer();
+                }
               }}
               onPlaying={() => {
                 setIsBuffering(false);
+                requiresUserTapRef.current = false;
                 setRequiresUserTap(false);
-                clearStallTimer();
+                resetStallTimer(false);
               }}
               onCanPlay={() => {
-                setIsBuffering(false);
-                clearStallTimer();
+                const video = videoRef.current;
+                if (video && !video.paused && video.readyState >= 3) {
+                  setIsBuffering(false);
+                }
               }}
               onCanPlayThrough={() => {
-                setIsBuffering(false);
-                clearStallTimer();
+                const video = videoRef.current;
+                if (video && !video.paused) {
+                  setIsBuffering(false);
+                }
               }}
               onEnded={handleVideoEnded}
               onError={handleVideoError}
