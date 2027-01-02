@@ -20,8 +20,8 @@ export interface ParsedVastAd {
 // PRODUCTION AD & TIMING CONFIGURATION
 // ============================================================================
 /**
- * Developer Test Mode Flag (kept false for production).
- * Query parameters like ?testAd=1 and localStorage flags are intentionally disabled.
+ * Developer Test Mode Flag (default false for production).
+ * Test mode is strictly dev/preview-only and is always blocked on blocky-flap.pages.dev.
  */
 export const USE_TEST_AD: boolean = false;
 
@@ -38,11 +38,53 @@ export const BUFFERING_STALL_TIMEOUT_MS: number = 12000;
  */
 export const MAX_REWARD_DURATION_CAP: number = 30;
 
+function isProductionDomain(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === 'blocky-flap.pages.dev' || host.endsWith('.blocky-flap.pages.dev');
+}
+
+function isLocalDevHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+}
+
+function isDevOrPreviewHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  if (isProductionDomain(host)) return false;
+  if (isLocalDevHost(host)) return true;
+  if (host.includes('ais-dev-') || host.includes('ais-pre-')) return true;
+  return Boolean(import.meta.env?.DEV);
+}
+
 /**
- * Returns false in production (ignores URL query params and localStorage).
+ * Dev-only test mode resolver (no UI toggle or badge).
+ * - Always returns false on production domain (blocky-flap.pages.dev).
+ * - Allowed only on localhost / 127.0.0.1 (when USE_TEST_AD is true or ?testAd=1)
+ *   or on preview/dev hosts when ?testAd=1 is present (or USE_TEST_AD is true).
  */
 export function isTestAdMode(): boolean {
-  return USE_TEST_AD;
+  if (typeof window === 'undefined') return false;
+  const hostname = (window.location.hostname || '').toLowerCase();
+
+  // Never allow test mode on production domain
+  if (isProductionDomain(hostname)) {
+    return false;
+  }
+
+  const allowedHost = isDevOrPreviewHost(hostname);
+  if (!allowedHost) {
+    return false;
+  }
+
+  let hasTestQueryParam = false;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    hasTestQueryParam = params.get('testAd') === '1';
+  } catch {
+    hasTestQueryParam = false;
+  }
+
+  return USE_TEST_AD || hasTestQueryParam;
 }
 
 export const DEFAULT_HILLTOP_VAST_URL =
@@ -446,9 +488,18 @@ export async function resolveClientVastChain(
   };
 }
 
-// Master Fetcher: calls `/api/vast` proxy first, with fallback to DOMParser recursive resolution
+// Master Fetcher: uses local sample ad only in dev-only test mode; otherwise calls live `/api/vast` proxy + HilltopAds DOMParser fallback
 export async function fetchVastVideoAd(_adMode: 'test' | 'live' = 'live'): Promise<ParsedVastAd> {
-  const activeMode: 'live' = 'live';
+  const activeMode: 'test' | 'live' = isTestAdMode() ? 'test' : 'live';
+
+  if (activeMode === 'test') {
+    console.log('[VAST Ad] Dev-only test mode active — using local sample video');
+    return {
+      ...CLIENT_FALLBACK_VIDEO_AD,
+      mode: 'test',
+    };
+  }
+
   console.log(`[VAST Ad] Requesting ad metadata (mode=${activeMode})...`);
 
   // 1. Try server proxy endpoint

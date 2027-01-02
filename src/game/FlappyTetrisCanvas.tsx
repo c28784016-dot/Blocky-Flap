@@ -61,6 +61,7 @@ import { canShowPostScoreVideoAd, markPostScoreAdShown } from './interstitialAd'
 import { DailyMissionsCard } from './DailyMissionsCard';
 import { LegalModal } from './LegalModal';
 import { RewardedAdVideoModal } from './RewardedAdVideoModal';
+import { isTestAdMode } from './vastFetcher';
 import {
   drawCyberpunkBackground,
   BackgroundThemeId,
@@ -684,7 +685,7 @@ export function FlappyTetrisCanvas() {
   const hasRevivedThisRunRef = useRef<boolean>(false);
   const [isVideoAdOpen, setIsVideoAdOpen] = useState<boolean>(false);
   const [videoAdRewardType, setVideoAdRewardType] = useState<"revive" | "playAgain" | "interstitial">("revive");
-  const adMode: "live" = "live";
+  const adMode: "test" | "live" = isTestAdMode() ? "test" : "live";
   const [adAlertPrompt, setAdAlertPrompt] = useState<{
     isOpen: boolean;
     type: 'offline' | 'error';
@@ -3535,15 +3536,6 @@ export function FlappyTetrisCanvas() {
               >
                 <Shield className="w-3 h-3 text-cyan-400" />
                 <span>{t.legalLink}</span>
-              </button>
-              <span>•</span>
-              <button
-                id="start-screen-settings-link"
-                type="button"
-                onClick={() => setIsSettingsOpen(true)}
-                className="hover:text-slate-200 transition"
-              >
-                {t.settingsTitle}
               </button>
             </div>
           </div>
